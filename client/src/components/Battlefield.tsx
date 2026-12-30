@@ -226,36 +226,52 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
   }, [pendingDeckViewId, playerId]);
 
   useEffect(() => {
-    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const wsHost = window.location.port === '5173' ? 'localhost:3001' : window.location.host;
-    const wsUrl = `${protocol}//${wsHost}/ws?roomId=${encodeURIComponent(
-      roomId
-    )}&playerId=${encodeURIComponent(playerId)}`;
-    const ws = new WebSocket(wsUrl);
-    wsRef.current = ws;
+    let closed = false;
+    let retryTimer: ReturnType<typeof setTimeout> | null = null;
 
-    ws.onmessage = (ev) => {
-      try {
-        const msg = JSON.parse(ev.data) as {
-          type: string;
-          room?: RoomDetail;
-          gameState?: GameState | null;
-          error?: string;
-        };
-        if (msg.type === 'ROOM_STATE') {
-          if (msg.room) setRoom(msg.room);
-          if (msg.gameState !== undefined) setGameState(msg.gameState);
-        } else if (msg.type === 'ERROR' && msg.error) {
-          setErrorMsg(msg.error);
-          setTimeout(() => setErrorMsg(null), 4000);
+    const connect = () => {
+      if (closed) return;
+      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+      const wsHost = window.location.port === '5173' ? 'localhost:3001' : window.location.host;
+      const wsUrl = `${protocol}//${wsHost}/ws?roomId=${encodeURIComponent(
+        roomId
+      )}&playerId=${encodeURIComponent(playerId)}`;
+      const ws = new WebSocket(wsUrl);
+      wsRef.current = ws;
+
+      ws.onmessage = (ev) => {
+        try {
+          const msg = JSON.parse(ev.data) as {
+            type: string;
+            room?: RoomDetail;
+            gameState?: GameState | null;
+            error?: string;
+          };
+          if (msg.type === 'ROOM_STATE') {
+            if (msg.room) setRoom(msg.room);
+            if (msg.gameState !== undefined) setGameState(msg.gameState);
+          } else if (msg.type === 'ERROR' && msg.error) {
+            setErrorMsg(msg.error);
+            setTimeout(() => setErrorMsg(null), 4000);
+          }
+        } catch {
+          // ignore
         }
-      } catch {
-        // ignore
-      }
+      };
+
+      ws.onclose = () => {
+        if (!closed) {
+          retryTimer = setTimeout(connect, 1500);
+        }
+      };
     };
 
+    connect();
+
     return () => {
-      ws.close();
+      closed = true;
+      if (retryTimer) clearTimeout(retryTimer);
+      wsRef.current?.close();
     };
   }, [roomId, playerId]);
 
@@ -513,6 +529,7 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
       });
     }
     setPendingPlay(null);
+    setHoveredCard(null);
   };
 
   const renderFieldUnit = (unit: CardInstance, isOpponent: boolean) => {
