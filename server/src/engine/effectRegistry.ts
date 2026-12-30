@@ -1,0 +1,946 @@
+import type { CardInstance, GameState, PlayerState, StackItem } from '../types.js';
+
+export interface EffectContext {
+  state: GameState;
+  source?: CardInstance;
+  stackItem: StackItem;
+  controllerId: string;
+  drawCards: (playerId: string, count: number) => void;
+  drawIntoMemory: (playerId: string, count: number) => void;
+  dealDamage: (targetInstanceId: string, amount: number, sourceName: string) => void;
+  buffUnit: (targetInstanceId: string, powerDelta: number, lifeDelta: number) => void;
+  healUnit: (targetInstanceId: string, amount: number) => void;
+  addPreventDamage: (targetInstanceId: string, amount: number) => void;
+  grantMaterialize: (playerId: string, count: number) => void;
+  openDeckView: (playerId: string, count: number, mode: 'TOP_ONLY' | 'GLIMPSE' | 'CHOOSE_ONE_MEMORY', sourceName: string, drawAfter?: number) => void;
+  openChoice: (
+    playerId: string,
+    slug: string,
+    sourceName: string,
+    prompt: string,
+    options: Array<{ id: string; label: string }>
+  ) => void;
+  banishFromMemory: (playerId: string, indices: number[]) => CardInstance[];
+  levelUpChampion: (playerId: string) => boolean;
+  restUnit: (targetInstanceId: string, rested: boolean) => void;
+  destroyOrBanish: (targetInstanceId: string, toZone: 'graveyard' | 'banishment' | 'hand' | 'memory') => void;
+  addLog: (en: string, zh: string, playerId?: string) => void;
+}
+
+export type EffectHandler = (ctx: EffectContext) => void;
+
+const WORD_NUMS: Record<string, number> = {
+  a: 1,
+  an: 1,
+  one: 1,
+  two: 2,
+  three: 3,
+  four: 4,
+  five: 5,
+  six: 6,
+  seven: 7,
+  eight: 8,
+  nine: 9,
+  ten: 10,
+};
+
+function parseNum(token: string): number {
+  const low = token.toLowerCase();
+  if (WORD_NUMS[low] !== undefined) return WORD_NUMS[low];
+  const n = parseInt(low, 10);
+  return Number.isNaN(n) ? 1 : n;
+}
+
+function stripMarkdown(text: string): string {
+  return text.replace(/\*\*/g, '').replace(/\*(.*?)\*/g, '$1').replace(/\[POWER\]/gi, 'power');
+}
+
+export function hasKeyword(card: Pick<CardInstance, 'effect'>, keyword: string): boolean {
+  if (!card.effect) return false;
+  return new RegExp(`\\b${keyword}\\b`, 'i').test(stripMarkdown(card.effect));
+}
+
+export function matchesClassBonus(player: PlayerState, card: Pick<CardInstance, 'classes'>): boolean {
+  const champ = player.field.find((c) => c.instanceId === player.championInstanceId);
+  if (!champ || card.classes.length === 0) return false;
+  return card.classes.some((cls) => champ.classes.includes(cls));
+}
+
+const PURE_ADVANCED_ELEMENTS = new Set([
+  'ARCANE',
+  'ASTRA',
+  'CRUX',
+  'LUXEM',
+  'NEOS',
+  'TERA',
+  'UMBRA',
+  'EXIA',
+]);
+
+const ADVANCED_ELEMENTS = new Set([...PURE_ADVANCED_ELEMENTS, 'EXALTED']);
+
+export function getEnabledElements(player: PlayerState): Set<string> {
+  const enabled = new Set<string>(['NORM']);
+  const champ = player.field.find((c) => c.instanceId === player.championInstanceId);
+  if (champ) {
+    for (const el of champ.lineageElements ?? champ.elements) {
+      enabled.add(el.toUpperCase());
+    }
+  }
+  for (const f of player.field) {
+    if (f.types.includes('DOMAIN')) {
+      for (const el of f.elements) enabled.add(el.toUpperCase());
+    }
+  }
+  // Exalted is enabled as long as you have another advanced element enabled
+  for (const el of enabled) {
+    if (PURE_ADVANCED_ELEMENTS.has(el)) {
+      enabled.add('EXALTED');
+      break;
+    }
+  }
+  return enabled;
+}
+
+export function hasEnabledElements(
+  player: PlayerState,
+  card: Pick<CardInstance, 'elements' | 'effect'>
+): { ok: boolean; missing: string[] } {
+  const text = stripMarkdown(card.effect ?? '');
+  if (/ignore this card['’]s elemental requirements/i.test(text)) {
+    // e.g. Harness Lightning / Seiryuu's Command: if controlling an arcane Shenju ally
+    const hasArcaneShenju = player.field.some(
+      (u) =>
+        u.types.includes('ALLY') &&
+        u.elements.includes('ARCANE') &&
+        u.subtypes.includes('SHENJU')
+    );
+    if (hasArcaneShenju) return { ok: true, missing: [] };
+  }
+
+  const enabled = getEnabledElements(player);
+  const missing = card.elements
+    .map((e) => e.toUpperCase())
+    .filter((el) => el !== 'NORM' && !enabled.has(el));
+  return { ok: missing.length === 0, missing };
+}
+
+export function calculateEffectiveCost(
+  player: PlayerState,
+  card: Pick<CardInstance, 'costReserve' | 'costMemory' | 'classes' | 'effect' | 'types'>,
+  mode: 'PLAY_CARD' | 'MATERIALIZE'
+): number {
+  let cost = mode === 'MATERIALIZE' ? (card.costMemory ?? 0) : (card.costReserve ?? 0);
+  const text = stripMarkdown(card.effect ?? '');
+
+  if (/Class Bonus/i.test(text) && matchesClassBonus(player, card)) {
+    const reduceMatch = text.match(/This card costs (\d+) less to (?:activate|materialize)/i);
+    if (reduceMatch) {
+      cost -= parseInt(reduceMatch[1], 10);
+    }
+    if (/\bEfficiency\b/i.test(text)) {
+      const champ = player.field.find((c) => c.instanceId === player.championInstanceId);
+      cost -= champ?.level ?? 0;
+    }
+  } else if (/\bEfficiency\b/i.test(text) && !/\[Class Bonus\]\s*\*?\*?Efficiency/i.test(card.effect ?? '')) {
+    const champ = player.field.find((c) => c.instanceId === player.championInstanceId);
+    cost -= champ?.level ?? 0;
+  }
+
+  // Passive field aura: "Champion cards you materialize cost X less to materialize"
+  if (mode === 'MATERIALIZE' && card.types.includes('CHAMPION')) {
+    for (const f of player.field) {
+      const m = stripMarkdown(f.effect ?? '').match(/Champion cards you materialize cost (\d+) less/i);
+      if (m) cost -= parseInt(m[1], 10);
+    }
+  }
+
+  // "As long as you control a Shenju ally, this card costs 3 less to materialize"
+  if (mode === 'MATERIALIZE') {
+    const shenjuMatch = text.match(/As long as you control a (\w+) ally, this card costs (\d+) less to materialize/i);
+    if (shenjuMatch) {
+      const sub = shenjuMatch[1].toUpperCase();
+      const hasAlly = player.field.some((u) => u.types.includes('ALLY') && u.subtypes.includes(sub));
+      if (hasAlly) cost -= parseInt(shenjuMatch[2], 10);
+    }
+  }
+
+  return Math.max(0, cost);
+}
+
+export interface ParsedActivatedAbility {
+  costType: 'REST' | 'BANISH' | 'SACRIFICE' | 'NONE';
+  reserveCost: number;
+  requiresRest: boolean;
+  requiresBanish: boolean;
+  requiredCounter?: { type: string; count: number };
+  label: string;
+  labelZh: string;
+  effectClause: string;
+}
+
+export function getActivatedAbility(card: CardInstance, player?: PlayerState): ParsedActivatedAbility | null {
+  const text = stripMarkdown(card.effect ?? '');
+  if (!text) return null;
+  const escaped = card.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const norm = text.replace(new RegExp(escaped, 'g'), 'CARDNAME');
+
+  // Match lines like: "(6), [REST]: Transform..." or "(3), Banish CARDNAME: ..." or "[REST]: ..." or "Rest CARDNAME: ..." or "Banish CARDNAME: ..."
+  const lines = norm.split(/\n+/);
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (!line || /^(?:On Enter|On Attack|On Death|On Hit|On Leave)\b/i.test(line)) continue;
+
+    const colonIdx = line.indexOf(':');
+    if (colonIdx <= 0) continue;
+
+    const costPart = line.slice(0, colonIdx);
+    const effectClause = line.slice(colonIdx + 1).trim();
+    if (!effectClause) continue;
+
+    const hasRest = /\[REST\]|\bRest CARDNAME\b/i.test(costPart);
+    const hasBanish = /\bBanish CARDNAME\b/i.test(costPart);
+    const numCostMatch = costPart.match(/\((\d+)\)/);
+    if (!hasRest && !hasBanish && !numCostMatch) continue;
+
+    let reserveCost = numCostMatch ? parseInt(numCostMatch[1], 10) : 0;
+
+    // Apply "This ability costs (X) less to activate for each card you've materialized this turn."
+    if (player) {
+      const perMatMatch = effectClause.match(
+        /This ability costs \((\d+)\) less to activate for each card you['’]ve materialized this turn/i
+      );
+      if (perMatMatch) {
+        const perMat = parseInt(perMatMatch[1], 10);
+        const isGuoJiaBonus = /\[Guo Jia Bonus\]/i.test(costPart);
+        const champ = player.field.find((c) => c.instanceId === player.championInstanceId);
+        if (!isGuoJiaBonus || (champ && /Guo Jia/i.test(champ.name))) {
+          reserveCost = Math.max(0, reserveCost - perMat * (player.materializeCountThisTurn ?? 0));
+        }
+      }
+    }
+
+    // Check "remove X <type> counters from your champion" requirement inside effectClause
+    let requiredCounter: { type: string; count: number } | undefined;
+    const remCounterMatch = effectClause.match(
+      /remove (a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+) (\w+) counters? from your champion/i
+    );
+    if (remCounterMatch) {
+      requiredCounter = {
+        count: parseNum(remCounterMatch[1]),
+        type: remCounterMatch[2].toLowerCase(),
+      };
+    }
+
+    const costType = hasBanish ? 'BANISH' : hasRest ? 'REST' : 'NONE';
+    return {
+      costType,
+      reserveCost,
+      requiresRest: hasRest,
+      requiresBanish: hasBanish,
+      requiredCounter,
+      label: effectClause,
+      labelZh: hasBanish ? '放逐發動效果' : hasRest ? '橫置發動效果' : '發動效果',
+      effectClause,
+    };
+  }
+
+  return null;
+}
+
+const CUSTOM_EFFECTS: Record<string, EffectHandler> = {
+  'spirit-of-fire': ({ controllerId, addLog }) => {
+    addLog('Spirit of Fire entered the field.', '火焰之靈進入戰場。', controllerId);
+  },
+  'spirit-of-wind': ({ controllerId, addLog }) => {
+    addLog('Spirit of Wind entered the field.', '風之靈進入戰場。', controllerId);
+  },
+  'guo-jia-chosen-disciple': ({ state, controllerId, addLog }) => {
+    const player = state.players[controllerId];
+    if (!player) return;
+    const controlsFatestone = player.field.some(
+      (c) => c.types.includes('REGALIA') && c.subtypes.includes('FATESTONE')
+    );
+    if (controlsFatestone) {
+      addLog(
+        'Guo Jia, Chosen Disciple entered (already control a Fatestone regalia).',
+        'Guo Jia, Chosen Disciple 進場（場上已有 Fatestone 王權，未額外放置）。',
+        controllerId
+      );
+      return;
+    }
+    const fatestones = player.materialDeck
+      .filter((c) => c.types.includes('REGALIA') && c.subtypes.includes('FATESTONE'))
+      .sort((a, b) => (a.costMemory ?? 0) - (b.costMemory ?? 0));
+    if (fatestones.length === 0) {
+      addLog(
+        'Guo Jia, Chosen Disciple entered (no Fatestone regalia in Material Deck).',
+        'Guo Jia, Chosen Disciple 進場（物質牌組內無 Fatestone 王權）。',
+        controllerId
+      );
+      return;
+    }
+    const chosen = fatestones[0];
+    const idx = player.materialDeck.findIndex((c) => c.instanceId === chosen.instanceId);
+    if (idx >= 0) {
+      player.materialDeck.splice(idx, 1);
+      chosen.zone = 'field';
+      player.field.push(chosen);
+      addLog(
+        `Guo Jia, Chosen Disciple put ${chosen.name} (lowest memory cost) onto the field!`,
+        `Guo Jia, Chosen Disciple【進場時】從物質牌組將記憶費用最低的 ${chosen.nameZh} 放到場上！`,
+        controllerId
+      );
+    }
+  },
+  'guo-jia-blessed-scion': ({ controllerId, openChoice }) => {
+    openChoice(
+      controllerId,
+      'guo-jia-blessed-scion',
+      'Guo Jia, Blessed Scion',
+      '【進場時】選擇：要在 Guo Jia, Blessed Scion 身上放置 2 個 quest 指示物，還是抽 1 張牌？',
+      [
+        { id: 'quest', label: '放置 2 個 quest 指示物' },
+        { id: 'draw', label: '不放指示物，抽 1 張牌' },
+      ]
+    );
+  },
+  'guo-jia-heavens-favored': ({ controllerId, openChoice }) => {
+    openChoice(
+      controllerId,
+      'guo-jia-heavens-favored',
+      "Guo Jia, Heaven's Favored",
+      "【進場時】選擇：要在 Guo Jia, Heaven's Favored 身上放置 3 個 quest 指示物，還是回復 3 點生命？",
+      [
+        { id: 'quest', label: '放置 3 個 quest 指示物' },
+        { id: 'recover', label: '不放指示物，回復 3 點生命' },
+      ]
+    );
+  },
+  'portentous-tanggu': ({ state, controllerId, addLog }) => {
+    const champ = state.players[controllerId]?.field.find(
+      (c) => c.instanceId === state.players[controllerId]?.championInstanceId
+    );
+    if (champ && /Guo Jia/i.test(champ.name)) {
+      champ.counters['quest'] = (champ.counters['quest'] ?? 0) + 1;
+      addLog(
+        'Portentous Tanggu: put 1 quest counter on your champion.',
+        'Portentous Tanggu【進場時】在你的郭嘉英雄上放置了 1 個 quest 指示物。',
+        controllerId
+      );
+    }
+  },
+  'lorraine-wandering-warrior': ({ controllerId, drawCards, addLog }) => {
+    drawCards(controllerId, 1);
+    addLog('Lorraine, Wandering Warrior materialized and drew 1 card.', '流浪戰士洛琳物質化並抽了 1 張牌。', controllerId);
+  },
+  'rai-spellcrafter': ({ controllerId, drawCards, addLog }) => {
+    drawCards(controllerId, 1);
+    addLog('Rai, Spellcrafter materialized and drew 1 card.', '咒術師萊伊物質化並抽了 1 張牌。', controllerId);
+  },
+  'beseech-the-winds': ({ controllerId, grantMaterialize, addLog }) => {
+    grantMaterialize(controllerId, 1);
+    addLog(
+      'Beseech the Winds: Materialize a card from your Material Deck.',
+      'Beseech the Winds 結算：可立即從物質牌組物質化 1 張牌！',
+      controllerId
+    );
+  },
+  'beseeched-fatestone': ({ controllerId, grantMaterialize, addLog }) => {
+    grantMaterialize(controllerId, 1);
+    addLog(
+      'Beseeched Fatestone: Materialize a card from your Material Deck.',
+      'Beseeched Fatestone 進場：可立即從物質牌組物質化 1 張牌！',
+      controllerId
+    );
+  },
+  'angelic-channeling': ({ state, controllerId, drawIntoMemory, banishFromMemory, addLog }) => {
+    const player = state.players[controllerId];
+    if (!player) return;
+    let banishedCount = 0;
+    const banishedNames: string[] = [];
+
+    // Banish up to 3 advanced element cards from memory first (via banishFromMemory so Fatestone triggers!), then hand
+    const isAdv = (c: CardInstance) => c.elements.some((e) => ADVANCED_ELEMENTS.has(e.toUpperCase()));
+    const memIndices: number[] = [];
+    for (let i = player.memory.length - 1; i >= 0 && memIndices.length < 3; i--) {
+      if (isAdv(player.memory[i])) memIndices.push(i);
+    }
+    if (memIndices.length > 0) {
+      const banishedMem = banishFromMemory(controllerId, memIndices);
+      for (const c of banishedMem) {
+        banishedNames.push(c.nameZh || c.name);
+        banishedCount++;
+      }
+    }
+    for (let i = player.hand.length - 1; i >= 0 && banishedCount < 3; i--) {
+      if (isAdv(player.hand[i])) {
+        const [c] = player.hand.splice(i, 1);
+        c.zone = 'banishment';
+        player.banishment.push(c);
+        banishedNames.push(c.nameZh || c.name);
+        banishedCount++;
+      }
+    }
+
+    if (banishedCount > 0) {
+      drawIntoMemory(controllerId, banishedCount);
+      addLog(
+        `Angelic Channeling banished ${banishedCount} advanced card(s) and drew ${banishedCount} into Memory.`,
+        `Angelic Channeling 放逐了 ${banishedCount} 張進階屬性牌（${banishedNames.join('、')}），並抽了 ${banishedCount} 張牌放入記憶區！`,
+        controllerId
+      );
+    } else {
+      addLog(
+        'Angelic Channeling resolved (no advanced element cards in hand/memory to banish).',
+        'Angelic Channeling 結算（手牌與記憶區目前無進階屬性牌可放逐）。',
+        controllerId
+      );
+    }
+  },
+  'dungeon-guide': ({ state, controllerId, levelUpChampion, banishFromMemory, addLog }) => {
+    const player = state.players[controllerId];
+    if (!player) return;
+    if (player.memory.length >= 2) {
+      const idx1 = Math.floor(Math.random() * player.memory.length);
+      let idx2 = Math.floor(Math.random() * (player.memory.length - 1));
+      if (idx2 >= idx1) idx2++;
+      const banished = banishFromMemory(controllerId, [idx1, idx2]);
+      const banishedNames = banished.map((c) => c.nameZh || c.name);
+      const leveled = levelUpChampion(controllerId);
+      if (!leveled) {
+        addLog(
+          `Dungeon Guide banished 2 cards from Memory, but no compatible next-level Champion was found.`,
+          `Dungeon Guide 從記憶區隨機放逐了 2 張牌（${banishedNames.join('、')}），但物質牌組沒有下一階勇者可升級。`,
+          controllerId
+        );
+      }
+    } else {
+      addLog(
+        'Dungeon Guide entered (fewer than 2 cards in Memory to banish for level up).',
+        'Dungeon Guide 進場（記憶區不足 2 張牌，未觸發升級）。',
+        controllerId
+      );
+    }
+  },
+  'rictus-tiding': ({ state, controllerId, addLog, openDeckView }) => {
+    const player = state.players[controllerId];
+    if (!player || player.mainDeck.length === 0) return;
+    const top2 = player.mainDeck.slice(0, 2);
+    if (top2.length === 1) {
+      const c1 = player.mainDeck.shift()!;
+      c1.zone = 'memory';
+      player.memory.push(c1);
+      addLog('Rictus Tiding put top card into Memory.', 'Rictus Tiding 將牌庫頂 1 張牌放入記憶區。', controllerId);
+      return;
+    }
+    const totalCost = (top2[0].costReserve ?? 0) + (top2[1].costReserve ?? 0);
+    if (totalCost === 8) {
+      const c1 = player.mainDeck.shift()!;
+      const c2 = player.mainDeck.shift()!;
+      c1.zone = 'memory';
+      c2.zone = 'memory';
+      player.memory.push(c1, c2);
+      addLog(
+        `Rictus Tiding revealed ${c1.name} + ${c2.name} (total cost 8) -> both put into Memory!`,
+        `Rictus Tiding 展示牌庫頂兩張牌（${c1.nameZh}、${c2.nameZh}）總費用剛好為 8，兩張皆放入記憶區！`,
+        controllerId
+      );
+    } else {
+      openDeckView(controllerId, 2, 'CHOOSE_ONE_MEMORY', 'Rictus Tiding', 0);
+    }
+  },
+  'displace': ({ state, controllerId, stackItem, addLog }) => {
+    const tid = stackItem.targetIds[0];
+    if (tid) {
+      for (const pid of state.playerOrder) {
+        const u = state.players[pid].field.find((c) => c.instanceId === tid);
+        if (u && u.types.includes('ALLY')) {
+          u.rested = true;
+          u.damage = 0;
+          u.powerMod = 0;
+          addLog(`Displace flickered ${u.name} (returned rested).`, `Displace 放逐並將 ${u.nameZh} 橫置放回場上。`, controllerId);
+        }
+      }
+    }
+    const player = state.players[controllerId];
+    if (player && matchesClassBonus(player, { classes: ['MAGE', 'CLERIC'] })) {
+      const champ = player.field.find((c) => c.instanceId === player.championInstanceId);
+      if (champ) champ.counters['enlighten'] = (champ.counters['enlighten'] ?? 0) + 1;
+    }
+  },
+  'harness-lightning': ({ state, controllerId, stackItem, buffUnit, addLog }) => {
+    const tid = stackItem.targetIds[0];
+    if (tid) {
+      buffUnit(tid, 4, 0);
+    } else {
+      const champ = state.players[controllerId]?.field.find(
+        (c) => c.instanceId === state.players[controllerId]?.championInstanceId
+      );
+      if (champ) {
+        champ.counters['empower'] = (champ.counters['empower'] ?? 0) + 4;
+        addLog('Harness Lightning: Empower 4.', 'Harness Lightning：獲得 Empower 4。', controllerId);
+      }
+    }
+  },
+  'uther-illustrious-king': ({ state, controllerId, stackItem, destroyOrBanish, addLog }) => {
+    const player = state.players[controllerId];
+    const uther = player?.field.find((c) => c.slug === 'uther-illustrious-king');
+    const tid = stackItem.targetIds[0];
+    if (uther && tid) {
+      const target = state.playerOrder.flatMap((pid) => state.players[pid].field).find((c) => c.instanceId === tid);
+      if (target && !target.types.includes('CHAMPION') && target.instanceId !== uther.instanceId) {
+        uther.rested = true;
+        destroyOrBanish(tid, 'banishment');
+        addLog('Uther rested and banished target non-champion object.', 'Uther 橫置並放逐目標非勇者物件。', controllerId);
+      }
+    }
+  },
+  'combat-training': ({ controllerId, state, buffUnit, drawCards, addLog }) => {
+    const champId = state.players[controllerId]?.championInstanceId;
+    if (champId) buffUnit(champId, 1, 0);
+    drawCards(controllerId, 1);
+    addLog('Combat Training: Your champion gains +1 power and you draw 1 card.', '戰鬥訓練：你的英雄獲得 +1 攻擊力並抽 1 張牌。', controllerId);
+  },
+  'raised-slash': ({ controllerId, state, buffUnit, addLog }) => {
+    const champId = state.players[controllerId]?.championInstanceId;
+    if (champId) {
+      buffUnit(champId, 2, 0);
+      addLog('Raised Slash grants +2 power to your champion.', '上撩斬賦予你的英雄 +2 攻擊力。', controllerId);
+    }
+  },
+  'quicksilver-grail': ({ controllerId, drawCards, addLog }) => {
+    drawCards(controllerId, 1);
+    addLog('Quicksilver Grail: Draw 1 card.', '水銀聖杯：抽 1 張牌。', controllerId);
+  },
+};
+
+export function isCardScripted(slug: string, effectText: string): boolean {
+  if (CUSTOM_EFFECTS[slug]) return true;
+  const text = stripMarkdown(effectText || '').trim();
+  if (!text) return true;
+  const patterns = [
+    /draw (?:a|an|one|two|three|four|five|six|\d+) cards?/i,
+    /materialize a card/i,
+    /deal \d+ damage/i,
+    /prevent (?:the next )?\d+/i,
+    /gains? \+\d+ power/i,
+    /gets? [+-]\d+ power/i,
+    /gains? \+\d+ life/i,
+    /recover \d+/i,
+    /(?:rest|wake|destroy|banish|return) target/i,
+    /put a \w+ counter/i,
+    /costs? \d+ less/i,
+    /\b(floating memory|taunt|intercept|stealth|true sight|spellshroud|class bonus|glimpse)\b/i,
+  ];
+  return patterns.some((p) => p.test(text));
+}
+
+export function resolveEffectClause(rawClause: string, ctx: EffectContext): boolean {
+  const clause = stripMarkdown(rawClause);
+  let resolvedAny = false;
+  const { state, controllerId, stackItem } = ctx;
+  const opponentId = state.playerOrder.find((id) => id !== controllerId);
+
+  // 1. Draw into memory: "Draw a card into your memory" / "Draw two cards into your memory"
+  const isDeckViewWithDraw =
+    /(?:glimpse|look at the top) (a|an|one|two|three|four|five|six|\d+)[^.]*\.\s*(?:then\s+)?draw (a|an|one|two|three|four|five|six|\d+) cards?/i.test(
+      clause
+    );
+
+  const drawMemMatch = clause.match(/draw (a|an|one|two|three|four|five|six|\d+) cards? into your memory/i);
+  if (drawMemMatch) {
+    const count = parseNum(drawMemMatch[1]);
+    if (count > 0) {
+      ctx.drawIntoMemory(controllerId, count);
+      ctx.addLog(
+        `${stackItem.name}: drew ${count} card(s) into Memory.`,
+        `${stackItem.nameZh}：抽了 ${count} 張牌放入記憶區。`,
+        controllerId
+      );
+      resolvedAny = true;
+    }
+  } else if (!isDeckViewWithDraw) {
+    // 2. Normal Draw X cards / Draw a card / Draw two cards (deferred if after Look at top X)
+    const drawMatch = clause.match(/draw (a|an|one|two|three|four|five|six|\d+) cards?/i);
+    if (drawMatch) {
+      const count = parseNum(drawMatch[1]);
+      if (count > 0) {
+        ctx.drawCards(controllerId, count);
+        ctx.addLog(
+          `${stackItem.name}: drew ${count} card(s).`,
+          `${stackItem.nameZh}：抽了 ${count} 張牌。`,
+          controllerId
+        );
+        resolvedAny = true;
+      }
+    }
+  }
+
+  // 3. Materialize a card from your material deck
+  if (/materialize a card from your material deck/i.test(clause)) {
+    ctx.grantMaterialize(controllerId, 1);
+    resolvedAny = true;
+  }
+
+  // 4. Prevent X damage
+  const preventMatch = clause.match(/prevent (?:the next )?(\d+) (?:of that )?damage/i);
+  if (preventMatch) {
+    const amt = parseInt(preventMatch[1], 10);
+    const targetId = stackItem.targetIds[0] ?? state.players[controllerId]?.championInstanceId;
+    if (targetId && amt > 0) {
+      ctx.addPreventDamage(targetId, amt);
+      resolvedAny = true;
+    }
+  }
+
+  // 5. Deal X damage
+  const aoeMatch = clause.match(/deal (\d+) damage to each opposing unit/i);
+  if (aoeMatch && opponentId) {
+    const dmg = parseInt(aoeMatch[1], 10);
+    const targets = state.players[opponentId].field
+      .filter((u) => u.types.includes('CHAMPION') || u.types.includes('ALLY'))
+      .map((u) => u.instanceId);
+    for (const tid of targets) {
+      ctx.dealDamage(tid, dmg, stackItem.name);
+    }
+    resolvedAny = true;
+  } else {
+    const dmgMatch = clause.match(/deal (\d+) damage/i);
+    if (dmgMatch) {
+      const dmg = parseInt(dmgMatch[1], 10);
+      const targetId =
+        stackItem.targetIds[0] ?? (opponentId ? state.players[opponentId]?.championInstanceId : null);
+      if (targetId && dmg > 0) {
+        ctx.dealDamage(targetId, dmg, stackItem.name);
+        resolvedAny = true;
+      }
+    }
+  }
+
+  // 6. Buff / Debuff power & life
+  const bothMatch = clause.match(/(?:gains?|gets?) \+(\d+) power and \+(\d+) life/i);
+  if (bothMatch) {
+    const p = parseInt(bothMatch[1], 10);
+    const l = parseInt(bothMatch[2], 10);
+    const targetId = stackItem.targetIds[0] ?? state.players[controllerId]?.championInstanceId;
+    if (targetId) {
+      ctx.buffUnit(targetId, p, l);
+      resolvedAny = true;
+    }
+  } else {
+    const powerMatch = clause.match(/(?:gains?|gets?) \+(\d+) power/i);
+    if (powerMatch) {
+      const amt = parseInt(powerMatch[1], 10);
+      const targetId = stackItem.targetIds[0] ?? state.players[controllerId]?.championInstanceId;
+      if (targetId && amt > 0) {
+        ctx.buffUnit(targetId, amt, 0);
+        resolvedAny = true;
+      }
+    }
+    const debuffMatch = clause.match(/(?:gains?|gets?) -(\d+) power/i);
+    if (debuffMatch) {
+      const amt = parseInt(debuffMatch[1], 10);
+      const targetId =
+        stackItem.targetIds[0] ?? (opponentId ? state.players[opponentId]?.championInstanceId : null);
+      if (targetId && amt > 0) {
+        ctx.buffUnit(targetId, -amt, 0);
+        resolvedAny = true;
+      }
+    }
+  }
+
+  // 7. Put X <type> counter(s) on ...
+  const counterMatch = clause.match(/put (a|an|one|two|three|four|five|\d+) (\w+) counters? on/i);
+  if (counterMatch) {
+    const cnt = parseNum(counterMatch[1]);
+    const cType = counterMatch[2].toLowerCase();
+    const targetId = stackItem.targetIds[0] ?? state.players[controllerId]?.championInstanceId;
+    if (targetId) {
+      const champ = state.players[controllerId]?.field.find((u) => u.instanceId === targetId);
+      if (champ) {
+        champ.counters[cType] = (champ.counters[cType] ?? 0) + cnt;
+      }
+      if (cType === 'buff') {
+        ctx.buffUnit(targetId, cnt, cnt);
+      } else {
+        ctx.addLog(
+          `${stackItem.name}: put ${cnt} ${cType} counter(s).`,
+          `${stackItem.nameZh}：放置了 ${cnt} 個 ${cType} 指示物。`,
+          controllerId
+        );
+      }
+      resolvedAny = true;
+    }
+  }
+
+  // 7b. AOE ally buffs: "Each other ally you control gets +X power" / "Allies you control get +X power"
+  const aoeAllyBuff = clause.match(/(?:each other ally|allies) you control gets? \+(\d+) power/i);
+  if (aoeAllyBuff) {
+    const amt = parseInt(aoeAllyBuff[1], 10);
+    const allies = state.players[controllerId]?.field.filter((u) => u.types.includes('ALLY')) ?? [];
+    for (const a of allies) {
+      ctx.buffUnit(a.instanceId, amt, 0);
+    }
+    resolvedAny = true;
+  }
+
+  // 7c. Summon token
+  const summonMatch = clause.match(/summon (?:a|an) ([^.]+?) token/i);
+  if (summonMatch) {
+    const tokenName = summonMatch[1].trim();
+    const player = state.players[controllerId];
+    if (player) {
+      player.field.push({
+        instanceId: `token-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        slug: tokenName.toLowerCase().replace(/\s+/g, '-'),
+        name: `${tokenName} Token`,
+        nameZh: `${tokenName} 衍生物`,
+        types: ['TOKEN', 'ALLY'],
+        subtypes: [],
+        classes: [],
+        elements: ['NORM'],
+        costMemory: 0,
+        costReserve: 0,
+        power: 1,
+        life: 1,
+        level: null,
+        durability: null,
+        speed: false,
+        effect: null,
+        effectZh: '衍生物單位',
+        imageUrl: '',
+        ownerId: controllerId,
+        controllerId,
+        zone: 'field',
+        rested: false,
+        damage: 0,
+        preventDamage: 0,
+        powerMod: 0,
+        lifeMod: 0,
+        counters: {},
+        lineage: [],
+        scripted: true,
+      });
+      ctx.addLog(
+        `${stackItem.name}: summoned ${tokenName} Token.`,
+        `${stackItem.nameZh}：召喚了 ${tokenName} 衍生物。`,
+        controllerId
+      );
+      resolvedAny = true;
+    }
+  }
+
+  // 7d. Glimpse X / Look at top X cards
+  const glimpseMatch = clause.match(/(glimpse|look at the top) (a|an|one|two|three|four|five|six|\d+)/i);
+  if (glimpseMatch) {
+    const cnt = parseNum(glimpseMatch[2]);
+    const mode = glimpseMatch[1].toLowerCase() === 'glimpse' ? 'GLIMPSE' : 'TOP_ONLY';
+    let drawAfter = 0;
+    if (isDeckViewWithDraw) {
+      const dm = clause.match(/(?:glimpse|look at the top) [^.]*\.\s*(?:then\s+)?draw (a|an|one|two|three|four|five|six|\d+) cards?/i);
+      if (dm) drawAfter = parseNum(dm[1]);
+    }
+    ctx.openDeckView(controllerId, cnt, mode, stackItem.nameZh || stackItem.name, drawAfter);
+    resolvedAny = true;
+  }
+
+  // 7e. Mill X cards
+  const millMatch = clause.match(/put the top (a|an|one|two|three|four|five|six|\d+) cards? of your deck into your graveyard/i);
+  if (millMatch) {
+    const cnt = parseNum(millMatch[1]);
+    const player = state.players[controllerId];
+    if (player) {
+      for (let i = 0; i < cnt; i++) {
+        const c = player.mainDeck.shift();
+        if (c) {
+          c.zone = 'graveyard';
+          player.graveyard.push(c);
+        }
+      }
+      ctx.addLog(
+        `${stackItem.name}: milled ${cnt} card(s) to Graveyard.`,
+        `${stackItem.nameZh}：將牌庫頂 ${cnt} 張牌送入墓地。`,
+        controllerId
+      );
+      resolvedAny = true;
+    }
+  }
+
+  // 7f. Discard / Opponent discards / Opponent puts cards from hand into memory
+  if (/opponent discards a card/i.test(clause) && opponentId) {
+    const opp = state.players[opponentId];
+    if (opp && opp.hand.length > 0) {
+      const randIdx = Math.floor(Math.random() * opp.hand.length);
+      const [disc] = opp.hand.splice(randIdx, 1);
+      disc.zone = 'graveyard';
+      opp.graveyard.push(disc);
+      ctx.addLog(
+        `${opp.name} discarded ${disc.name}.`,
+        `${opp.name} 棄掉了 ${disc.nameZh}。`,
+        opponentId
+      );
+      resolvedAny = true;
+    }
+  }
+  const oppToMemMatch = clause.match(/target opponent puts (a|an|one|two|three|\d+) cards? from their hand into their memory/i);
+  if (oppToMemMatch && opponentId) {
+    const cnt = parseNum(oppToMemMatch[1]);
+    const opp = state.players[opponentId];
+    if (opp) {
+      for (let i = 0; i < cnt && opp.hand.length > 0; i++) {
+        const c = opp.hand.shift()!;
+        c.zone = 'memory';
+        opp.memory.push(c);
+      }
+      ctx.addLog(
+        `${opp.name} put ${cnt} card(s) from hand into Memory.`,
+        `${opp.name} 將 ${cnt} 張手牌放入記憶區。`,
+        opponentId
+      );
+      resolvedAny = true;
+    }
+  }
+
+  // 7g. Keyword / Status grants (distant, fostered, stealth, spellshroud, suppress, empower)
+  if (/\b(becomes distant|becomes fostered|gains? stealth|gains? spellshroud|suppress|empower \d+|transform)\b/i.test(clause)) {
+    const targetId = stackItem.targetIds[0] ?? state.players[controllerId]?.championInstanceId;
+    if (targetId && /suppress/i.test(clause)) {
+      ctx.restUnit(targetId, true);
+    }
+    ctx.addLog(
+      `${stackItem.name}: applied status/keyword effect.`,
+      `${stackItem.nameZh}：已套用狀態／關鍵字效果。`,
+      controllerId
+    );
+    resolvedAny = true;
+  }
+
+  // 8. Gains +X life / Recover X
+  const lifeMatch = clause.match(/(?:gains? \+(\d+) life|recover (\d+))/i);
+  if (lifeMatch && !bothMatch) {
+    const amt = parseInt(lifeMatch[1] || lifeMatch[2], 10);
+    const targetId = stackItem.targetIds[0] ?? state.players[controllerId]?.championInstanceId;
+    if (targetId && amt > 0) {
+      ctx.healUnit(targetId, amt);
+      resolvedAny = true;
+    }
+  }
+
+  // 9. Rest / Wake / Destroy / Banish / Bounce target
+  if (/rest target/i.test(clause) && stackItem.targetIds[0]) {
+    ctx.restUnit(stackItem.targetIds[0], true);
+    resolvedAny = true;
+  }
+  if (/wake (?:target|your champion)/i.test(clause)) {
+    const tid = stackItem.targetIds[0] ?? state.players[controllerId]?.championInstanceId;
+    if (tid) {
+      ctx.restUnit(tid, false);
+      resolvedAny = true;
+    }
+  }
+  if (/destroy target/i.test(clause) && stackItem.targetIds[0]) {
+    const isNonChamp = /non-champion/i.test(clause);
+    const isAllyOnly = /target ally/i.test(clause) && !/champion or ally/i.test(clause);
+    const tid = stackItem.targetIds[0];
+    const target = state.playerOrder.flatMap((pid) => state.players[pid].field).find((c) => c.instanceId === tid);
+    if (target && (!isNonChamp || !target.types.includes('CHAMPION')) && (!isAllyOnly || target.types.includes('ALLY'))) {
+      ctx.destroyOrBanish(tid, 'graveyard');
+      resolvedAny = true;
+    }
+  }
+  if (/banish target/i.test(clause) && stackItem.targetIds[0]) {
+    const isNonChamp = /non-champion/i.test(clause);
+    const isAllyOnly = /target ally/i.test(clause) && !/champion or ally/i.test(clause);
+    const tid = stackItem.targetIds[0];
+    const target = state.playerOrder.flatMap((pid) => state.players[pid].field).find((c) => c.instanceId === tid);
+    if (target && (!isNonChamp || !target.types.includes('CHAMPION')) && (!isAllyOnly || target.types.includes('ALLY'))) {
+      ctx.destroyOrBanish(tid, 'banishment');
+      resolvedAny = true;
+    }
+  }
+  if (/return target .+ to its owner['’]s memory/i.test(clause) && stackItem.targetIds[0]) {
+    const isAllyOnly = /target ally/i.test(clause) && !/champion or ally/i.test(clause);
+    const tid = stackItem.targetIds[0];
+    const target = state.playerOrder.flatMap((pid) => state.players[pid].field).find((c) => c.instanceId === tid);
+    if (target && (!isAllyOnly || target.types.includes('ALLY'))) {
+      ctx.destroyOrBanish(tid, 'memory');
+      resolvedAny = true;
+    }
+  }
+  if (/return target .+ to its owner['’]s hand/i.test(clause) && stackItem.targetIds[0]) {
+    const isAllyOnly = /target ally/i.test(clause) && !/champion or ally/i.test(clause);
+    const tid = stackItem.targetIds[0];
+    const target = state.playerOrder.flatMap((pid) => state.players[pid].field).find((c) => c.instanceId === tid);
+    if (target && (!isAllyOnly || target.types.includes('ALLY'))) {
+      ctx.destroyOrBanish(tid, 'hand');
+      resolvedAny = true;
+    }
+  }
+
+  return resolvedAny;
+}
+
+export function resolveAutomaticEffect(ctx: EffectContext): boolean {
+  const slug = ctx.stackItem.slug;
+
+  if (ctx.stackItem.kind === 'ABILITY' && ctx.stackItem.payload?.effectClause) {
+    const ok = resolveEffectClause(String(ctx.stackItem.payload.effectClause), ctx);
+    if (!ok) {
+      ctx.addLog(
+        `${ctx.stackItem.name} ability resolved.`,
+        `${ctx.stackItem.nameZh} 的主動能力已結算。`,
+        ctx.controllerId
+      );
+    }
+    return ok;
+  }
+
+  if (CUSTOM_EFFECTS[slug]) {
+    CUSTOM_EFFECTS[slug](ctx);
+    return true;
+  }
+
+  const rawText = ctx.source?.effect ?? '';
+  if (!rawText.trim()) return true;
+
+  // Strip activated abilities, phase triggers, and non-Enter triggers when resolving Enter/Play
+  const escaped = (ctx.source?.name ?? '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const enterLines = stripMarkdown(rawText)
+    .replace(new RegExp(escaped, 'g'), 'CARDNAME')
+    .split(/\n+/)
+    .filter((line) => {
+      const l = line.trim();
+      if (!l) return false;
+      if (/^(?:On Attack|On Death|On Hit|On Leave)\s*:/i.test(l)) return false;
+      if (/^At the beginning of/i.test(l)) return false;
+      const colonIdx = l.indexOf(':');
+      if (colonIdx > 0 && !/^On Enter/i.test(l)) {
+        const costPart = l.slice(0, colonIdx);
+        if (/\[REST\]|\bRest CARDNAME\b|\bBanish CARDNAME\b|\(\d+\)|\(X\)/i.test(costPart)) {
+          return false;
+        }
+      }
+      return true;
+    })
+    .join('\n');
+
+  if (!enterLines.trim()) {
+    ctx.addLog(
+      `${ctx.stackItem.name} entered the field.`,
+      `${ctx.stackItem.nameZh} 進入戰場。`,
+      ctx.controllerId
+    );
+    return true;
+  }
+
+  const resolvedAny = resolveEffectClause(enterLines, ctx);
+  if (!resolvedAny) {
+    ctx.addLog(
+      `${ctx.stackItem.name} resolved (use Manual controls if additional state changes are needed).`,
+      `${ctx.stackItem.nameZh} 已結算（若含特殊規則可使用手動輔助調整）。`,
+      ctx.controllerId
+    );
+  }
+  return resolvedAny;
+}

@@ -1,0 +1,2205 @@
+
+
+========================================
+ROUTE: https://rules.gatcg.com/table-of-contents
+========================================
+Copy
+On this page
+Table of Contents
+
+General Rules
+
+Objectives
+
+Players
+
+Starting the Game
+
+Ending the Game
+
+Format Conventions
+
+Parts of a Card
+
+Name
+
+Cost
+
+Typeline
+
+Element
+
+Stats
+
+Text Box
+
+Border Information
+
+Card Types
+
+Champion
+
+Ally
+
+Action
+
+Attack
+
+Boons
+
+Item
+
+Weapon
+
+Domain
+
+Phantasia
+
+Supertypes
+
+Functional Subtypes
+
+Card Characteristics
+
+Double-faced Cards
+
+Game Mechanics
+
+Game Zones
+
+Public vs Private Information
+
+Main Deck
+
+Material Deck
+
+Field
+
+Memory
+
+Graveyard
+
+Banishment
+
+Hand
+
+Effects Stack
+
+Intent
+
+Pantheon
+
+Object-Specific Zones
+
+Turn Order
+
+Wake Up Phase
+
+Materialize Phase
+
+Recollection Phase
+
+Draw Phase
+
+Main Phase
+
+End Phase
+
+Combat Phase
+
+Attacking and the Combat Phase
+
+Attack Declarations
+
+Retaliation Step
+
+Damage Step
+
+Ending Phases
+
+Skipping Phases
+
+Playing Cards
+
+Card Activation
+
+Card Materialization
+
+Costs and Memory
+
+Resolution
+
+Abilities
+
+Activated Abilities
+
+Triggered Abilities
+
+Static Abilities
+
+Restriction Abilities
+
+Ability Tracking
+
+Resolving Triggered and Activated Abilities
+
+Types of Effects
+
+Game Effects
+
+Replacement Effects
+
+Continuous Effects
+
+Objects and Targeting
+
+Timing
+
+Damage
+
+Damage Prevention
+
+Drawing Cards
+
+Counters
+
+Mastery
+
+Statuses
+
+Special Elements
+
+Properties and States
+
+Card and Object Information
+
+Copy
+
+Tokens
+
+Miscellaneous Topics
+
+Trackable Information
+
+Permission
+
+Concession
+
+Randomization
+
+Rounding
+
+Searching and Finding
+
+Ordering and Tracking
+
+Special Game Actions and Turn-based Actions
+
+State-based Effects
+
+Player Action Legality
+
+Naming
+
+Effects
+
+Simultaneous Selections
+
+Dice Results / D Effects
+
+Default Case
+
+Glossary
+
+Keywords and Abilities
+
+Game Terms
+
+Type List
+
+PreviousChangelog
+NextGeneral Rules
+
+Last updated 8 months ago
+
+
+========================================
+ROUTE: https://rules.gatcg.com/general-rules
+========================================
+Copy
+On this page
+General Rules
+These topics are discussed in the following sections:
+
+Objectives
+
+Players
+
+Starting the Game
+
+Ending the Game
+
+Format Conventions
+
+Parts of a Card
+
+Card Types
+
+Card Characteristics
+
+PreviousTable of Contents
+NextGeneral Rules - Objectives
+
+Last updated 11 months ago
+
+
+========================================
+ROUTE: https://rules.gatcg.com/game-mechanics
+========================================
+Copy
+On this page
+Game Mechanics
+The following pages will discuss these topics: 
+
+Game Zones
+
+Turn Order
+
+Playing Cards
+
+Abilities
+
+Types of Effects
+
+Objects and Targeting
+
+Timing and Permissions
+
+Damage
+
+Damage Prevention
+
+Drawing Cards
+
+Counters
+
+Mastery
+
+Special Elements
+
+Properties and States
+
+Card and Object Information
+
+Copy
+
+Tokens
+
+Miscellaneous Topics
+
+PreviousDouble-faced Cards
+NextGame Mechanics - Game Zones
+
+Last updated 9 months ago
+
+
+========================================
+ROUTE: https://rules.gatcg.com/glossary
+========================================
+Copy
+On this page
+Glossary
+This section will explain terms found throughout the game of Grand Archive. Terms are divided into two main categories with an additional type list:
+
+Keywords and Abilities
+
+Game Terms
+
+Type List
+
+PreviousDefault Case
+NextKeywords and Abilities
+
+Last updated 9 months ago
+
+
+========================================
+ROUTE: https://rules.gatcg.com/game-mechanics/game-mechanics-game-zones/game-zones-unlockable-decks
+========================================
+Copy
+On this page
+Game Mechanics
+Game Mechanics - Game Zones
+Game Zones - Unlockable Decks
+General Rules:
+
+An Unlockable Deck can be one of different zones that consist of certain cards that are registered to that deck.
+
+Cards in an Unlockable Deck can be public, private, ordered, or unordered depending on the deck.
+
+Unlockable Decks contain Unlockable cards.
+
+Unlockable cards can be accessed when their respective decks are Unlocked by different mechanics.
+
+Each Unlockable Deck will have its own unlock condition which must be met during deckbuilding. 
+
+Each deck can only be unlocked once, regardless of how many times the unlock condition is met.
+
+A player can only have up to one of each kind of Unlockable deck.
+
+E.g., Having Casella, Volant Songstress in the Material deck will fulfill the condition to unlock the Song deck.
+
+Song Deck
+
+The Song Deck is an unordered private deck consisting of up to four different cards with a Song subtype.
+
+The songs must have different names.
+
+Songs in the Song Deck can be copied and their copies activated when Casella Sings.
+
+PreviousGame Zones - Pantheon
+NextGame Zones - Object-Specific Zones
+
+Last updated 20 days ago
+
+
+========================================
+ROUTE: https://rules.gatcg.com/general-rules/general-rules-parts-of-a-card/parts-of-a-card-cost
+========================================
+Copy
+On this page
+General Rules
+General Rules - Parts of a Card
+Parts of a Card - Cost
+General Rules:
+
+Costs of cards can come in different forms, represented by different colored circles denoted on the top left corner of a card. 
+
+Reserve costs are represented by a yellow circle.
+
+Memory costs are represented by a blue circle.
+
+Aria costs are denoted by a circle with a pink music note.
+
+The “cost” of a card,when referred to in its rules text, refers to the cost type reflected in that card. A champion’s memory cost is located beneath its printed level.
+
+If the number is a reserve cost, it represents the number of cards that must be placed into the memory zone (also known as Memory) face-down from that player’s hand and reserved until the next recollection as payment for that cost.
+
+To pay for a reserve cost, select X other cards from your hand where X is the cost required to activate the desired card and place them into your Memory zone face-down.
+
+If the number is a memory cost, the cost must be paid by banishing randomly selected cards from the Memory zone.
+
+To pay for a Memory cost, X cards are randomly selected from the Memory zone, where X is the Memory cost to materialize the desired card. 
+
+Non-random forms of payment for a given cost are paid before random costs are paid.
+
+If the number is an Aria cost, a player pays that cost by removing that many Aria counters from that player&#x27;s champion.
+
+If there are any additional costs for playing a card or for activating abilities, they must be paid during the correct play method sequence.
+
+If a card or effect would specify a cost as a result of the card resolving, payment of these costs follows the rules text and timing therein.
+
+Effects and abilities can modify costs to be paid.
+
+To calculate the required cost, simultaneously add the numeric value of any cost increases applied by any modifying effects and subtract the numeric values of any cost decreases applied by any modifying effects. The result is the numeric cost required to be paid.
+
+Reduction and increases of costs change the default cost type for cards by reducing or increasing that cost type, respectively. Default costs are reserve costs for main deck cards and memory costs for material deck cards.
+
+Costs cannot be reduced below 0; If a cost would be numerically reduced to a number below 0, that cost is set to 0 instead.
+
+If a card has a variable cost represented by X, the value of X is treated as the number chosen as X as it was placed on the Effects Stack.
+
+The value of X is treated as 0 while the card is not on the Effects Stack, unless when considered as part of an explicitly defined set of cards (rather than an implicit set). See the example below.
+
+If a card with a variable cost is allowed to be played without paying for its reserve or memory cost, X must be chosen as 0; players may not choose any other values for X in this case.
+
+References to the value X as part of the effects for a given card or object will be treated as the previously chosen value of X for that card.
+
+If a card with a variable cost in the Effects Stack is copied, the copied instance will assume the value of X chosen for the original card.
+
+E.g., "Cards that cost less than 3" and "Cards that cost 0, 1, or 2" are not the same, as the value of X is considered 0 and falls under the implied set, but not the explicit set where X must be explicitly mentioned. The same is true for searching or finding a card with a cost of 0; this specifically defines a cost of 0 rather than 0 or X and is thus restricted only to selections of cards with a written cost of 0.
+
+Objects that have a cost of X will be treated as having a cost of 0.
+
+If an effect copies an object on the field with any values of X among its costs or of a previously set value for X, the copy will be made with those values of X set to 0.
+
+No Opportunity is given to players and no player actions may be taken between any of the steps involved in a player paying for a cost.
+
+PreviousParts of a Card - Name
+NextParts of a Card - Typeline
+
+Last updated 20 days ago
+
+
+========================================
+ROUTE: https://rules.gatcg.com/game-mechanics/game-mechanics-playing-cards/playing-cards-card-activation
+========================================
+Copy
+On this page
+Game Mechanics
+Game Mechanics - Playing Cards
+Playing Cards - Card Activation
+General Rules
+
+In activating a card, a player takes the card from the zone it currently is in, puts it onto the Effects Stack, and pays its associated activation costs. Activating a card has the following steps in order: Announcing the Activation, Checking Elements, Declaring Costs, Selecting Modes, Declaring Targets, Checking Legality, Calculating Reserve Cost, Paying Costs, and Activation, as follows:
+
+1.1 Announcing Activation: First, the player announces the card they are activating and places it onto the effects stack. It is timestamped according to when it entered the effects stack.
+1.2 Checking Elements: Then, the game checks whether the player has the required elements enabled to activate the card. If not, the activation is illegal.
+
+For cards whose identity is a combination of two or more elements (e.g., Norm and Exalted), all of those elements must be enabled.
+
+1.3 Declaring Costs: Next, the player declares the intended cost parameters for the card.
+
+If a card has X in its cost, the player must declare the value of X.
+
+If the card has optional costs, the player must declare all additional costs that they will pay.
+
+If the card has an alternative cost, they must declare if they are paying the alternative cost. If there are multiple alternative costs, the player can choose which alternative cost they will choose among them.
+
+If a card uses the phrasing “Up to [X] target [object(s)], these must be specified during target selection.
+
+Innervate Fury cannot choose 8 allies to split damage among and select one of the target allies to receive 0 damage. This means, effectively, there can be at most 7 targets to split damage between.
+
+1.4 Selecting Modes: Some cards require that one or more modes be selected out of given options when activating the card and placing it onto the effects stack. All modes must be selected as the card is placed onto the effects stack, and the selected modes may not be changed after the card is activated.
+
+If any modes are selected based on unlocked class bonuses at the time of activation, these modes will still be selected and remain unchanged unless the class bonus is lost; they will not be regained statically if class bonus is lost.
+
+1.5 Declaring Targets: After modes are selected, any necessary targets for successful activation must be chosen. A target may only be selected if it is legal. If an effect instructs a player to choose "up to" or "any number" or "any amount" or any variation of this, these targets are optional; they are not required for successful activation of the card. These targets will be inherited by the corresponding card activation.
+1.6 Checking Legality: Then, the game performs a legality check for card activation and, if any part of the activation is not legal, the activation is canceled, and the game will revert to the point before the card activation was declared. No action will be considered to have been taken nor will event triggers be generated.
+1.7 Calculating Cost: Next, the player calculates the cost of the card with the following steps:
+
+First, the starting cost of the card is determined.
+
+Second, effects that set a cost are applied.
+
+Third, effects that add or subtract to or from the cost are applied simultaneously.
+
+Fourth, effects that remove costs are applied. This would cause cost to become 0. Effects can’t cause the reserve cost to be less than 0.
+
+1.8 Paying Costs: Next, the player pays the card cost and any additional or alternative costs of the card. If the costs cannot be paid, then the activation is illegal, and the game state is reversed before activation was initiated. Each part of the total cost can be paid in any order so long as they are fulfilled, but if an idividual cost can be paid through random and non-random means, the non-random payment must be first.
+
+Costs may be paid through replacement effects.
+
+If the payment of costs results in any modifications or additional modes being added to an activation, step 4 will be repeated for any new unselected modes or options. The same will be true for step 5 and 6, however, step 7 will not be repeated. Previously chosen targets and modes that were not modified or added in this step cannot be changed.
+
+Some abilities let a card&#x27;s reserve cost be paid by multiple players. Players will pay the cost starting with the next player in turn order, ending with the controller of the card being activated.
+
+E.g., For 1.8, Cordelia gives your tokens Reservable. You would be able to rest four Powercell tokens to pay for the reserve cost of Overlord before sacrificing the Powercells for the additional cost.
+ 
+
+1.9 Activation: Then, the card is considered activated, and the player who activated the card gains Opportunity. The card activation is placed at the top-most index of the Effects Stack (following first-in-last-out resolution ordering). The corresponding source card for the activation is only tracked via timestamp, but is not ordered in the Effects Stack. Any additional instances beyond the originally instanced activation is given the "copy" property.
+
+Cards can only be activated from hand unless otherwise stated.
+
+Some effects will specify that you may activate a card with a memory cost as opposed to materializing it. Activating a card this way will still require payment according to its memory costs, as well as placing the card into the Effects Stack. The card will receive a corresponding activation rather than a materialization.
+
+Activating a card is not dependent upon whether a player has or has not materialized for this turn; players may still activate cards with memory costs if that player has materialized a card and vice versa.
+
+PreviousGame Mechanics - Playing Cards
+NextPlaying Cards - Card Materialization
+
+Last updated 21 days ago
+
+
+========================================
+ROUTE: https://rules.gatcg.com/general-rules/general-rules-starting-the-game
+========================================
+Copy
+On this page
+General Rules
+General Rules - Starting the Game
+Steps taken to start a game of Grand Archive, including Turn One
+Standard Games
+
+Each player places their material deck and main deck in the appropriate zones.
+
+ Each player shuffles their main deck to ensure it is sufficiently randomized.
+
+ Players present their main decks to their opponents to shuffle and/or cut.
+
+Players randomly determine the first turn player. This may be done through any randomization method that all players agree to.
+
+All players will reveal their starting Lv 0 champion from their respective material decks and place them onto the field. In turn order, players will resolve the On Enter abilities for obtaining their starting hands. Players can&#x27;t gain the Opportunity to perform player actions until all of these abilities are resolved.
+
+ The first player takes their first turn.
+
+The game is considered to have started when the first player takes their first action, excluding pre-game actions.
+
+Players should take any pre-game actions before this step, based on their timing. Timing is determined by which of the Starting the Game steps it would precede.
+
+Standard Games - Turn One
+
+Each player’s first turn follows a modified turn order: The turn player skips their Wake Up, Materialize, and Recollection phases.
+
+Unless the turn player is the last one in the first turn cycle, they may not attack. E.g., in a two-player game, the second player is the last player in that first turn cycle and therefore may declare attacks.
+
+In two-player game, the first turn player also skips their Draw Phase.
+
+Pantheon Games
+
+Each player places their material deck and main deck in their appropriate zones. Players will also place their Lesser and Greater Boons in their respective Pantheon zones.
+
+Each player shuffles their main deck to ensure it is sufficiently randomized
+
+Players present their main decks one of their opponents to shuffle and/or cut
+
+Players randomly determine the first turn player. This may be done through any randomization method that all players agree to. With more than two players, Pantheon player turn order is decided by going clockwise from the first turn player.
+
+All players will reveal their starting Lv 0 champion from their respective material decks and place them onto the field. In addition, each player puts a Pantheon Barrier token into play.  In turn order, players will resolve the On Enter abilities for obtaining their starting hands. Players can&#x27;t gain the Opportunity to perform player actions until all of these abilities are resolved.
+
+The first player takes their first turn, starting with the Draw Phase.
+
+Pantheon Games - Turn One
+
+Each player’s first turn follows a modified turn order: The turn player skips their Wake Up, Materialize, and Recollection phases. Unlike Standard matches, the first turn player draws a card during their Draw Phase.
+
+Unless the turn player is the last one in the first turn cycle, they may not attack. E.g., in a four-player game, the fourth player is the last player in that first turn cycle and therefore may declare attacks.
+
+PreviousGeneral Rules - Players
+NextPre-game Actions
+
+Last updated 21 days ago
+
+
+========================================
+ROUTE: https://rules.gatcg.com/game-mechanics/game-mechanics-miscellaneous-topics/die-results-d-effects
+========================================
+Copy
+On this page
+Game Mechanics
+Game Mechanics - Miscellaneous Topics
+Die Results / D Effects
+General Rules
+
+Some cards may list a "D" calculation as part of the effect. The D refers to die or dice where a number following the D refers to the sides present on the die. E.g., a D6 is a six-sided die.
+
+Effects that specify a die-based calculation or result will have the player roll the appropriate die during resolution of the effect.
+
+Effects that modify the value resulting from rolling a die or dice will change the result itself.
+
+This can cause the value to be less than or greater than the possible outcomes from the die roll. E.g., Increasing the result of a D6 roll can result value greater than 6.
+
+Any modified values will be taken as the result of the die, rather than what was initially rolled. E.g., if an ability triggered when a player rolled a 4, rolling a 3 that was modified to 4 would trigger that ability.
+
+Only the use of fair dice is approved for these results — See Randomization
+
+PreviousSimultaneous Selections
+NextDefault Case
+
+Last updated 21 days ago
+
+
+========================================
+ROUTE: https://rules.gatcg.com/game-mechanics/game-mechanics-miscellaneous-topics/tracking-information
+========================================
+Copy
+On this page
+Game Mechanics
+Game Mechanics - Miscellaneous Topics
+Tracking Information
+General Rules
+
+Tracked damage information includes marked champion damage and the various counters that can be placed on objects. Players may track temporary marked damage on allies using similar methods, however, players must clear this tracked damage at the end of each turn to properly represent the game state.
+
+Multiple objects may be used to keep track of any counters on an object, such as dice, coins, or other countable markers or symbols.
+
+If a card moves from a private zone to a public zone, or from a public zone to a private zone, the game will check the properties of cards concerning any effects or abilities dependent on that card moving zones. 
+
+When a card moves from a private zone to another private zone, there is no public information for the game to operate on to validate any potentially relevant effects. This is often circumvented when effects specify that a card is revealed, allowing the characteristics of a card to be factored during the resolution of the effect.
+
+PreviousSearching and Finding
+NextOrdering Cards
+
+Last updated 18 days ago
+
+
+========================================
+ROUTE: https://rules.gatcg.com/game-mechanics/game-mechanics-miscellaneous-topics/ordering-cards
+========================================
+Copy
+On this page
+Game Mechanics
+Game Mechanics - Miscellaneous Topics
+Ordering Cards
+General Rules:
+
+If a player is instructed to place a revealed card or a card whose identity/characteristics have become public information in a specific zone, the card will follow the information privacy of the respective zone in which it is placed. E.g., if a card were to be placed third from the top of a deck, the card should be ordered in the deck face down and will remain private. The tracking of cards&#x27; positions in this manner is the responsibility of the player(s) who wish(es) to track it.
+
+If a player is instructed to simultaneously place two or more cards in a specific place or places in an ordered private zone, such as the Main Deck, the owner of the cards chooses the order and positions they are placed, according to the effect. The owner of those cards and the zone in which they were placed does not reveal the order of those cards to other players, even if the cards were previously public information.
+
+If an effect were to reveal or change the visibility of a specific card or cards from among those in order that was changed in some way, the visibility and information will only be considered after the effect of ordering is fully completed.
+
+If a player is instructed to simultaneously place two or more cards randomly within an ordered private zone, the owner of the cards must first shuffle any of the revealed or seen cards and assign them randomly within the zone. Neither the owner nor other players in the game should know the identity or identities or any card(s) that were positioned accordingly.
+
+E.g., For rule 5, using Advent of the Stormcaller as an example, even though the top LV cards are revealed to all players in a game, only the controlling player will see the way the cards get ordered into the deck. The other players may only know how many cards were positioned to either the top or the bottom, but they are not allowed information as to which cards were placed where and in what order. Similarly, for Angelic Channeling, even though the cards were public in Banishment, opponents will not know the order of the cards (if it was two or more).
+
+If an effect instructs a player to place a card into an undefined location in an ordered set of cards, the card should be placed into a default position in that zone by assigning non-existent locations with a null value to place the card.
+
+If the zone does not exist, the card will not move from its current location.
+
+E.g., Cosmic Focus instructs the owner to put it into their deck in the fourth position from the top. If the deck has insufficient cards for there to be a 4th position, it should be placed by assigning a null space in positions where a card can&#x27;t be found. The result is that the card is placed at the bottom of the deck. 
+
+PreviousTracking Information
+NextSpecial Game Actions and Turn-based Actions
+
+Last updated 19 days ago
+
+
+========================================
+ROUTE: https://rules.gatcg.com/game-mechanics/game-mechanics-turn-order/turn-order-combat-phase/combat-phase-end-of-combat-step
+========================================
+Copy
+On this page
+Game Mechanics
+Game Mechanics - Turn Order
+Turn Order - Combat Phase
+Combat Phase - End of Combat Step
+General Rules:
+
+The end of combat step will always happen regardless if an attack has dealt damage; if a combat phase was initiated, there will be an end of combat step. In this step, the game will proceed through a series of turn-based actions which comprise the end of combat in the following order:
+
+First, if any abilities are triggered during the damage step, they will be placed onto the Effects Stack.
+
+Second, state-based effects are checked. If any additional abilities are triggered, they are added to the Effects Stack.
+
+Third, attacking and defending objects are removed from combat (they stop being attacking and defending units).
+
+Fourth, any cards in the intent are placed into the graveyard.
+
+If any effects are pending resolution from 1.b., players can respond to and resolve the effects at this time. After the Effects Stack is empty and all players have passed any Opportunity they may have received in succession, the game will return the turn player to the main phase.
+
+If any effect were to end the turn or end the combat phase during this step, the combat phase immediately ends upon resolution of that effect. See Ending and Skipping Phases sections following this section.
+
+PreviousCombat Phase - Damage Step
+NextTurn Order - Ending Phases
+
+Last updated 4 months ago
+
+
+========================================
+ROUTE: https://rules.gatcg.com/game-mechanics/game-mechanics-objects-and-targeting
+========================================
+Copy
+On this page
+Game Mechanics
+Game Mechanics - Objects and Targeting
+Objects
+
+Objects are defined as instanced representations of cards on the field, which include champions, allies, weapons, items, domains, phantasias, as well as any tokens.
+
+Units are a subset of objects that only include allies and champions. These objects are interactable by effects that specify "target ally," "target champion," or "target unit" (for both). "Choose" may also be used instead of target, but will select a target as part of effects rather than as an activation requirement.
+
+Innate stats tied to card characteristics (e.g., written Life and Power values, etc.) stay on objects even if they change to an object type that may not necessarily use or interact with that stat.
+
+When effects of cards or abilities use a card type or subtype descriptor and do not refer to a card, activation, materialization, or source, these effects refer to the object with the described type or subtype on the field.
+
+Effects that reference the source from which the effect originated (self-referential rules), the name of the card will be used as "this card" or "this object," depending on the context. The rules will use [CARDNAME] for self references.
+
+E.g., If a Warrior champion attacks with Warrior&#x27;s Longsword and the sword were to have its type changed to a Cleric Fractal Phantasia, the card still retains its power and durability stats. When damage is calculated in combat, the power of the card will contribute to damage, but will not benefit from the +1 power from its lost ability.
+
+Non-Objects
+
+Non-objects exist largely as cards in their respective zones, i.e., a card in the hand, graveyard, deck, memory, or banishment.  They are treated as cards rather than objects and can&#x27;t exist as an object representation on the field. This includes any activations, triggered abilities, or materializations.
+
+Activations are either cards or abilities that have been activated and are in the Effects Stack.
+
+Activations are interactable by effects that specify a target or chosen activation.
+
+Materializations are cards that have been materialized and are in the Effects Stack.
+
+Materializations are interactable by effects that specify a target or chosen materialization.
+
+This also applies to cards in a champion&#x27;s inner lineage (not the topmost champion card), intents, and Loaded Cards; essentially, the rule extends to any card-specific zone.
+
+These may be targeted by specific wording, such as "target card in an inner lineage," "target intent," or "target loaded card," respectively (these examples are not exhaustive).
+
+Target
+
+A "target" is a selected choice for the direction of an effect or action; the target is what those act upon. Whenever a target is specified, it can filter for and specify any of the aforementioned objects or non-object card types.
+
+Unless otherwise specified, anything that is targeted can only be targeted once for that action or effect; targets must be unique. This applies to both effects and attacks.
+
+E.g., In combat, an ally designated as a defender can only be targeted by an attack once. If that ally has Intercept, it can&#x27;t redirect additional attack targets (such as with Multistrike). The same is true for effects that target; unless the effect specifically mentions that the same unit or other object can be selected more than once, a player would have to select unique targets.
+
+An effect, action, activation, attack, etc., can only choose or target cards and/or objects of the specified types. I.e., If an effect specifies a specific object type as a target, it can only target objects of that type. 
+
+If an effect specifies objects by exclusion, it can target any objects that are not excluded.
+
+If an effect specifies or targets one or more cards in a certain zone, it may only affect cards in that zone.
+
+E.g., “Target ally” can only target allies. “Target non-champion object” can target any object that is not a champion (allies, weapons, items, domains, etc.)
+
+Tokens of a certain type (such as ally or regalia) follow the targeting conventions of those cards.
+
+E.g., A token ally can be targeted by any effect that can target an ally or a token.
+
+Special cases with targeting involve effects that specify something is chosen rather than targeted. This usually occurs during the resolution of the effects in situations where targets can&#x27;t be anticipated or specified during the activation process. 
+
+E.g., the card Creative Shock instructs the player to choose a unit and deal 2 damage to it if a Fire card is discarded during the resolution of the spell. This only has a chosen unit after the spell has resolved and can&#x27;t be specified before as the card to be discarded is yet unknown.
+
+Redirect
+
+Redirect is a game term that describes when the set target of an effect is modified to another (legal) target.
+
+Redirecting can&#x27;t happen from one target to another object that is already being targeted by the same effect or action; the target can only be changed to another unique target.
+
+In combat, if a unit is already designated as a defender, it can&#x27;t have another attack target redirected to it for that combat phase.
+
+PreviousSpecial Continuous Effects
+NextGame Mechanics - Timing and Permissions
+
+Last updated 4 months ago
+
+
+========================================
+ROUTE: https://rules.gatcg.com/game-mechanics/game-mechanics-miscellaneous-topics/effects
+========================================
+Copy
+On this page
+Game Mechanics
+Game Mechanics - Miscellaneous Topics
+Effects
+General Rules:
+
+Effects are considered to be all of the rules text of an ability that impacts the game.
+
+Some effects may state that a player "may" perform an action as instructed by the rules text as it is resolving. Opting to perform the action and enact the corresponding effect is optional.
+
+The player(s) only must decide whether they opt for the effect as the ability is being resolved.
+
+Some effects will use the word “unless.” Rules text using "unless" generally check for a specified condition and will change the resolved effect(s) depending on whether the condition is satisfied.
+
+These abilities may also use the words “if not” or similarly qualifying syntax to represent a default/alternate case.
+
+PreviousNaming
+NextSimultaneous Selections
+
+Last updated 8 months ago
+
+
+========================================
+ROUTE: https://rules.gatcg.com/game-mechanics/game-mechanics-abilities
+========================================
+Copy
+On this page
+Game Mechanics
+Game Mechanics - Abilities
+General Rules:
+
+Abilities are characteristics of cards and objects that affect the game and either produce an instanced effect or a continuous effect for a specified duration (E.g. “until end of turn”).
+
+Abilities can be either Activated abilities, Triggered abilities, or Static abilities, and some abilities (or functional rules) can be bound by Restriction abilities.
+
+Abilities are rules text and, therefore, are considered characteristics of the card.
+
+Some abilities can be considered "intrinsic." An intrinsic ability is any ability that is coded in a way where its ability is keyworded or categorized. This considers Keyword abilities as well as Label Keyword abilities.
+
+If a keyword is tied to a restriction and an effect asks the game to check for the keyword, it will do so during resolution to determine the effect or action&#x27;s legality. Failing the check would cause the game to act as if the checked characteristic is absent.
+
+Effects that instruct a player to search for or specify a card can do so by defining an intrinsic ability as a filter.
+
+E.g., if an effect would instruct a player to search for "a card with Floating Memory" from the deck, they may find any card with Floating Memory in its rules text (provided it&#x27;s unrestricted), even though the ability only functions from the Graveyard.
+
+Abilities tied to objects generally only function from the field; however, cards may specify zones in which that ability functions.
+
+Abilities specifying a zone or zones in which they function may not function in any other zones.
+
+Abilities specifying a zone or zones in which they do not function may function in other zones.
+
+Abilities of action cards generally only function in the Effects Stacks.
+
+Abilities of attack cards generally only function while they are in the intent.
+
+Abilities of non-action, non-attack cards generally only function while they exist on the field as objects.
+
+Cards in the intent can activate and trigger their abilities as if they were objects, with the exception of any abilities that require resting, sacrificing, or performing any object-related ability as a cost. This means any abilities a card would have been able to trigger or activate when it would have been an object may be triggered or activated from the intent. Cards in the intent will also apply any static abilities as if they were objects.
+
+A card&#x27;s static abilities, other than those that modify a card&#x27;s characteristics, such as alternative play methods or abilities that grant special activation permissions. These abilities would reference the card as opposed to the object by name, as is by ability conventions.
+
+Abilities can specify zones from where an effect may take place or from where that ability may be activated that are not their default functional zone (Effects Stack for action cards, the field for non-action card objects).
+
+Multiple non-keyword abilities on a card or object are separated by paragraph breaks.
+
+Some abilities can be granted temporarily or permanently to cards, objects, or players, by other effects or abilities.
+
+Multiple instances of the same ability are taken into account only if that ability is not classified as redundant.
+
+Redundant abilities and keywords of an object will only take effect once, regardless of the multiplicity of instances in which that ability or keyword is active.
+
+Redundant abilities and keywords will only consider the first instance of that ability or keyword for counting purposes.
+
+E.g., If an ally has three instances of vigor, other cards and effects would see that ally as having only one ability. Keywords contains information on ability redundancy.
+
+Abilities consider the source of the ability as the object or card that generated the ability and are controlled by the player who controlled that object or card that generated the ability, whether triggered or activated. If any ability refers to its source’s characteristics, the last known information regarding the source is used.
+
+E.g., If an ally with an On Death trigger has an effect based upon that ally’s power, the power considered will be that of the ally while it was on the field before it died.
+
+An ability placed in the Effects Stack exists independently of its source and will not be negated or fizzled if its source ceases to exist or is itself negated. If the source of the ability has left the zone it was in or changed control, the last known information under its controller at that time is used.
+
+All abilities in the Effects Stack are controlled by the player who controlled the source generating that ability.
+
+Face-down cards or cards in any non-public zones will have all abilities, intrinsic or otherwise, concealed from each player. They are considered as just cards without any other characteristics until they are revealed or their characteristics are checked in some manner.
+
+Abilities that use "as a spell" in their rules text will confer the "Spell" subtyping to the ability while it is on the Effects Stack. Additionally, if the source of that ability is not a Spell, it will temporarily act as a Spell source during the resolution of the ability; however, it will not receive the Spell subtype as the ability does.
+
+If it is an activated ability, this means that it will count as activating a spell.
+
+When selecting targets, units with Spellshroud can&#x27;t be targeted by abilities triggered or activated "as a spell" due to having the Spell subtyping.
+
+If an object were to act as a Spell source in this way, any triggered abilities that have instanced conditions that specify some action resulting from a Spell source will count the ability&#x27;s source as a Spell during state-based checks. The object only acts as a Spell source within the resolution of the ability. (This is similar to how Spirit Blade: Ensoul allows weapons under its effect to attack as if they were allies, despite not having an ally typing, nor functionally becoming allies.)
+
+The following pages discuss these topics:
+
+Activated Abilities
+
+Triggered Abilities
+
+Static Abilities
+
+Restriction Abilities
+
+Ability Tracking
+
+PreviousPlaying Cards - Resolution
+NextAbilities -  Activated Abilities
+
+Last updated 7 months ago
+
+
+========================================
+ROUTE: https://rules.gatcg.com/game-mechanics/game-mechanics-copy
+========================================
+Copy
+On this page
+Game Mechanics
+Game Mechanics - Copy
+Some cards or abilities can become a copy of a card activation/materialization, object, or ability, or may create an object that is a copy of a card, object, or ability. Copying can refer to the effect of copying an object or card activation. A copy can refer to the copied card activation/materialization, object, or ability. 
+General Rules:
+
+Anything copied will assume the properties and characteristics it inherits as a result of the zone in which it was copied.
+
+A copied activation of a card or ability is still considered a card activation. A copied triggered ability is still considered a triggered ability. This is true for all types of interactable objects.
+
+If the activation of the original card would require additional costs, those additional costs are also required for the copy. The copy is treated as a card, per rule 1.e. in this section.
+
+A card copied from the hand will cause the copy to behave as if it were in the hand. The same is true for other zones.
+
+Only copies of cards on the field (i.e., the objects the cards represent) will become represented by tokens on the field.
+
+Copies that are not on the field will only persist as long as the effect that created the copy persists. However, a copy of a card activation/materialization with a corresponding object type will cause a token of that object to be summoned as it resolves (the original card copy itself still ceases to exist).
+
+A copy of an intent will remain in the intent until the end of combat.
+
+Copies of cards (not objects) are treated as cards themselves for the duration of the copy effect. The same is true for any other type of copying.
+
+Any effects or other rules text referencing "this" on the original card that was copied will apply to the copy itself, as it is also treated as a card under rule 1.e.
+
+For 1.a., a copied intent is also an intent, a copied object is copied into the field, a copied activation is copied into the effects stack, etc.
+
+Whenever a copy is made of a card activation/materialization, it will automatically gain the "copy" property. Only non-copied card activations/materializations will resolve with the source card representing the object of the activation/materialization, if it were to become an object. Otherwise, objects resolving with the "copy" property from their activations/materialization will become token objects.
+
+Copied card activations and copied objects are under the control of the player who created the copy.
+
+A copied ability will have the same source as the original ability activation or trigger, and references by name will refer to the source of the original ability.
+
+Copy effects that state a player may choose new targets or modes for the copied ability or card activation allow the player to choose new targets or modes.
+
+This will not allow the player to modify any choices made in activating the original non-copy instance.
+
+Copying a card is not the same as generating a card. A copied card will cease to exist after the duration of the effect that created it.
+
+Copying Objects
+
+When an object is copied, the new copy has all characteristics of the base printing of the current face of that card without any modifiers such as counters, rested/awake statuses, or other continuous one-shot effects applied to the card.
+
+Copying an object will only copy the default text on a card, regardless of any modifiers that object maintained through or conferred by its activation/materialization, such as Imbued, Brewed, or Prepared.
+
+This extends to any cards copied in the Intent.
+
+Any choices or modes made while the original was on the field do not count as copiable information or characteristics for the new object. If any abilities ask that a player choose an effect, this choice is not impacted by nor will it impact the original object’s choice.
+
+E.g., If a copy was made of Nia, Mistveiled Scout, the copy’s controller may choose a different card name from what was named by the original Nia while the new object’s On Enter ability is resolving. The new Nia will not “remember” which card was chosen by the original.
+
+Copies of any intent will also be copied into the intent zone. Those copies will cease to exist at the end of combat.
+
+Any subsequent changes to the original object will not cause any changes in characteristics to any of the copies.
+
+When an object is copied, the copied object is solely used to reference characteristics, regardless of whether or not the copied object is itself a copy.
+
+Copying a transformable card will cause the copy to have only the characteristics of the face-up side. This copy will not be able to transform unless it has a valid corresponding side.
+
+Static Copying
+
+Some objects may enter the field as a copy of another object. If it does, the copied object will act as if it entered as the original card with any On Enter abilities being placed onto the Effects Stack if able. Otherwise, it will copy all other characteristics as point 1 made above.
+
+Entering as a copy is not a triggered ability like On Enter.
+
+Copying Abilities, Card Activations, and Materializations
+
+Copying a card or ability activation, materialization, or triggered ability will cause another instance of that ability or card to be placed onto the Effects Stack with any chosen modes, alternative costs, values of X, or other choices made during activation to be identical to the new copy.
+
+Modes may only be changed if the copy effect gives explicit instructions to do so.
+
+Any choices made during resolution may be different between the copy and the original.
+
+If there is any property or characteristic of cards or objects associated with the activation, materialization, or triggered ability, that information is also copied. This is true for: Brewed, Imbued, Prepared, and Empowered.
+
+E.g., an Imbued action activation that is copied will produce an Imbued copy. However, if an imbued object is copied, the new object will not be imbued.
+
+A copied activation of a card with a field-permanent object type (such as Ally or Item) will cause the copied activation to enter as a token copy of that object with any characteristics matching those of the card in the Effects Stack, including any static modifications made to that activation.
+
+A copied activation of a card that does not have a corresponding permanent object type (such as actions) will cease to exist after it resolves, is negated, or fizzles.
+
+PreviousGame Mechanics - Card and Object Information
+NextGame Mechanics - Tokens
+
+Last updated 7 months ago
+
+
+========================================
+ROUTE: https://rules.gatcg.com/game-mechanics/game-mechanics-abilities/abilities-triggered-abilities
+========================================
+Copy
+On this page
+Game Mechanics
+Game Mechanics - Abilities
+Abilities - Triggered Abilities
+General Rules:
+
+Triggered abilities are abilities placed into the Effects Stack by a player during state-based checks due to fulfillment of a game event or condition (i.e., the “trigger”). Resolution of triggered abilities will cause the effect specified after the trigger to take effect. 
+
+Triggered abilities whose effects use the word “may” are an exception to this; the player who controls the trigger is often given a choice as to which effect, if any, were to happen during resolution.
+
+Trigger abilities generally use the words “At,” “When,” or “Whenever,” to specify a triggering event, followed by (optionally) an intervening condition or “if” statement, and ultimately an effect. 
+
+Triggered abilities can be keyworded where the conditions and triggering events are shortened within the keyword, but will typically be absent of any intervening conditions. As such, keyworded triggered abilities will trigger as long as the keyword-bound condition is met, regardless of any further specified conditions listed in the effect(s) of the ability.
+
+Triggered abilities are generally worded as “[Trigger], [Condition], [Effect]. A [Condition] can further modify the main trigger and typically uses words such as “If” or “Unless.” 
+
+For non-keyworded triggered abilities, the ability will fail to trigger if this condition is not satisfied in addition to the triggering event; it will never be placed onto the effects stack to pend resolution.
+
+Additionally, if such a condition was specified and fulfilled such that the trigger entered the Effects Stack, the trigger will not resolve if the condition is unmet during resolution.
+
+Some triggered abilities are conditionally triggered abilities that describe a condition that must be satisfied, followed by the effect that will be placed onto the Effects Stack when the trigger condition is met. Conditionally triggered abilities typically use keywords such as On Enter and are worded as “[Trigger/Trigger Condition] : [Effect]”. These conditions will typically be present for common events or uncomplicated conditions, such as On Enter, On Attack, or On Death. For each case, the trigger or trigger condition must be fulfilled for the trigger to enter the Effects Stack.
+
+These abilities follow the resolution conventions the same way activated abilities do after they are placed into the Effects Stack.
+
+E.g., Lorraine, Wandering Warrior has “On Enter: Materialize a weapon card with memory cost 0 from your material deck.” The “On Enter” is a conditionally triggered ability that will place the effect of “Materialize a weapon card with memory cost 0 from your material deck” onto the Effects Stack when the trigger condition is met.
+
+Triggers With Modes: Some triggers have different modes that can be selected for how it would resolve. These kinds of triggers are divided into the two classes of "choose one" vs "depending on" effects.
+
+"Choose one" effects will ask that a player choose a mode or option from a list. That mode selection must be made as the ability enters the Effects Stack and can’t be changed while it is there. If there are no legal modes that can be chosen, the ability will fizzle. Similarly, if a triggered ability requires a target, that target must be selected as it is placed onto the effects stack. If no legal targets are available or made illegal while it is pending resolution, the ability will fizzle.
+
+"Depending on" effects describe modes that are dependent upon the game state or a certain condition. The valid mode of that ability will occur as the ability resolves, rather than when it is placed onto the Effects Stack. Unlike a "choose one" effect, the player does not get to decide which mode resolves; this is determined by the game state.
+
+E.g., Ciel&#x27;s mastery, Servile Possessions, has a triggered ability that describes separate modes that resolve depending on the game state. The trigger is placed onto the Effects Stack after the champion attacks, and the ability&#x27;s option/mode is determined as it resolves.
+
+Some triggered abilities are delayed trigger abilities, which can generate delayed triggers that cause the ability to enter the Effects Stack at a later time, such as at the end of a turn. They may also use words such as “At” or “When,” but may not necessarily start with those words.
+
+Delayed triggers are generated as a result of the resolution of another ability. If the original ability that would generate the delayed trigger is negated or fizzles, the delayed trigger will not be generated.
+
+Delayed triggers only happen once, like normal triggered abilities. If the trigger fails at the next possible opportunity, it will not generate another delayed trigger to attempt resolving again.
+
+Delayed triggered abilities are still considered abilities and may be negated or fizzled.
+
+When multiple triggered abilities enter the Effects Stack simultaneously, they will be stacked in turn order starting with the abilities that belong to the turn player. Each player will be able to select which order their own abilities will enter the Effects Stack when it is their turn to place their abilities into the Effects Stack. Only after each triggered ability is placed into the Effects Stack this way will the turn player be granted Opportunity and the triggered abilities will have a chance to resolve after the sequential passing of Opportunity.
+
+If a trigger is generated while another effect or activation is resolving, the trigger will be placed onto the Effects Stack only after that effect/activation is completely resolved. If a card generates its own trigger as it resolves or while it is resolving due to a condition, this is known as a reflexive trigger.
+
+Triggered abilities will have the same typing, element, and other relevant characteristics as their source.
+
+ 
+
+The triggers sourced from Stratagem of Myriad Ice are also considered of the Water element and of a Mage Spell typing. These triggers will not be able to target any objects with Spellshroud.
+
+PreviousAbilities -  Activated Abilities
+NextAbilities - Static Abilities
+
+Last updated 8 months ago
+
+
+========================================
+ROUTE: https://rules.gatcg.com/general-rules/general-rules-card-types/card-types-boons
+========================================
+Copy
+On this page
+General Rules
+General Rules - Card Types
+Card Types - Boons
+General Rules
+
+Boons are specific card type for the Pantheon format, a multiplayer format of Grand Archive that is played between 3 to 4 players with different deck construction constraints compared to standard formats.
+
+Boons are classified as either Lesser Boons or Greater Boons.
+
+Each player in a Pantheon match presents one of each Boon type face down in the Pantheon zone; each player should begin the match with one Lesser Boon and one Greater Boon face down in this zone.
+
+Boons have a reserve cost and a speed stat (Slow or Fast) like Action cards.
+
+Boons may be played by being "bestowed" rather than activated or materialized.
+
+While a boon is being bestowed, players can&#x27;t have Opportunity until the boon has finished being bestowed.
+
+Bestowing a boon follows the same element restrictions as card activations and materializations.
+
+The bestowed boon is turned face up.
+
+Face up boons can&#x27;t be bestowed again.
+
+A boon being bestowed operates similarly to card activations with Interdiction.
+
+Bestowed boons remain in the Pantheon Zone and are not considered objects that may be targeted by activations, materializations, or abilities.
+
+Each Boon is associated with a God or Aspect in the Pantheon of Grand Archive. A player becomes Devoted to that God or Aspect when they have two or more boons from that God or Aspect in their Pantheon.
+
+PreviousCard Types - Attack
+NextCard Types - Item
+
+Last updated 19 days ago
+
+
+========================================
+ROUTE: https://rules.gatcg.com/game-mechanics/game-mechanics-playing-cards/playing-cards-bestowing-boons
+========================================
+Copy
+On this page
+Game Mechanics
+Game Mechanics - Playing Cards
+Playing Cards - Bestowing Boons
+General Rules:
+
+In bestowing a Boon card, a player pays the reserve and any additional costs of the boon card and put its onto the Effects Stack. It is timestamped according to when it entered the effects stack. After it is bestowed, it is returned to the Pantheon zone face up.
+
+After a player resolves the bestowment of a boon, that players gains that boon. 
+
+Bestowing a boon card has the following steps in order: Announcing Bestowment, Checking Elements, Declaring Costs, Selecting Modes, Declaring Targets, Checking Legality, Calculating Reserve Costs, Paying Costs, and Bestowment.
+
+Bestowing a boon follows the same initial steps as listed in Card Activation Steps 1.1 through 1.5, with the exception that the card is announced for bestowment rather than activation, and then follows with 3.1:
+
+3.1 Checking Legality: The game performs a legality check for bestowment and, if any part of the bestowment is not legal, the bestowment is canceled, and the game will revert to the point before the boon bestowment was declared. No action will be considered to have been taken nor will event triggers generated. 
+
+Players must meet element requirements for bestowing boons the same way they would need to meet these requirements for card activations.
+
+Some boons apply additional restrictions, such as Level Locked or Class Locked as part of the requirement to bestow that boon. These restrictions must be met in order to bestow the boon.
+
+3.2 Calculating Reserve Cost: Next, the player calculates the reserve cost of the card with the following steps:
+
+First, the starting reserve cost of the card is determined.
+
+Second, effects that set a reserve cost are applied.
+
+Third, effects that add or subtract to or from the reserve cost are applied simultaneously.
+
+Fourth, effects that remove reserve costs are applied. This would cause the reserve cost to become 0. Effects can’t cause the memory cost to be less than 0.
+
+3.3 Paying Costs: Next, the player pays the reserve cost and any additional or alternative costs of the card. If the costs cannot be paid, then the bestowment is illegal and the game state is reversed before the bestowment was initiated.
+
+Costs may be paid through replacement effects.
+
+3.4 Bestowment: Then, the card is considered bestowed and it enters the Effects Stack. The card bestowment is placed at the top-most index of the Effects Stack (following first-in-last-out resolution ordering). Any additional instances beyond the originally instanced materialization are given the "copy" property.
+
+Only boons in the Pantheon zone may be bestowed.
+
+Players can&#x27;t have Opportunity while a boon is being bestowed (they may not activate or materialize cards, and can&#x27;t activate abilities).
+
+After a boon is bestowed, it is placed in the Pantheon Zone face up.
+
+PreviousPlaying Cards - Card Materialization
+NextPlaying Cards - Costs and Memory
+
+Last updated 8 months ago
+
+
+========================================
+ROUTE: https://rules.gatcg.com/game-mechanics/game-mechanics-game-zones/game-zones-pantheon
+========================================
+Copy
+On this page
+Game Mechanics
+Game Mechanics - Game Zones
+Game Zones - Pantheon
+General Rules
+
+The Pantheon is a private zone owned by a player. Each player has their own Pantheon zone
+
+The Lesser and Greater Boons that a player selects and presents during a Pantheon match will start the game face down in this zone.
+
+Players may play a Boon from this zone by bestowing the boon. This process is similar to that of activating or materializing a card, however, players can&#x27;t have Opportunity until the boon has finished bestowing.
+
+Players can look at their own face down boons at any time.
+
+Boons in the Pantheon zone are not considered objects and can&#x27;t be the target of activations, materializations, or abilities.
+
+PreviousGame Zones - Intent
+NextGame Zones - Unlockable Decks
+
+Last updated 9 months ago
+
+
+========================================
+ROUTE: https://rules.gatcg.com/game-mechanics/game-mechanics-statuses
+========================================
+Copy
+On this page
+Game Mechanics
+Game Mechanics - Statuses
+Statuses, like Masteries, are special non-object player functions and are typically granted by various effects. Unlike Masteries, a player can have multiple Statuses at the same time, but can only have one instance of any given status.
+
+General Rules:
+
+Cards that track and represent statuses cannot be placed or used in any decks (Main, Material, Sideboard) and only serve to visually reflect the active status.
+
+Statuses are lost or gained and this can be visually represented by a token or card that represents that status.
+
+Crowd&#x27;s Favor
+ 
+Crowd&#x27;s Favor is a status generated by cards in the Pantheon format with the following rules:
+
+Whenever an opponent gains the Crowd&#x27;s Favor status, you lose this status.
+
+Players can&#x27;t declare attackcs targeting an object you control unless they pay 1 (reserve) for each attack declaration.
+
+Whenever an activation, materialization, or trigger targets an object you control, you may negate it unless its controller pays 1 (reserve).
+
+PreviousGame Mechanics - Mastery
+NextGame Mechanics - Special Elements
+
+Last updated 9 months ago
+
+
+========================================
+ROUTE: https://rules.gatcg.com/general-rules/general-rules-parts-of-a-card/parts-of-a-card-name
+========================================
+Copy
+On this page
+General Rules
+General Rules - Parts of a Card
+Parts of a Card - Name
+The name of the card will be found in the middle section of the top bar between the card cost and the card element.
+General Rules:
+
+Card names are unique.
+
+If a card must be named or a card of a chosen name is specified for an effect, the full name of the card must be specified.
+
+Shortcutting the name of the card can be achieved if the intended card to be named can be sufficiently described such that each player in the game understands the card intending to be named without ambiguity. If shortcutting is not possible due to a lack of mutual understanding, the player naming a card will provide the full name of the intended card. (Players can use the Index for assistance at any time.)
+
+The corresponding card may be indicated or represented in the Index.
+
+Champion names follow certain conventions and rules:
+
+A champion&#x27;s name is established under the convention of [Name], [Title]. Champion cards that share a Name identifier are all considered to be a champion of that name. E.g., Rai, Spellcrafter and Rai, Storm Seer are both Rai champions, even though their Titles are difference.
+
+If leveling a champion requires them to follow a named lineage, they may only level up from a previous level champion of that name. Lineages follow the convention of [Name] Lineage on champion cards. If a lineage ability specifies a non-named champion, it must do so by specifying the entire name. E.g., Rai, Archmage that has the Rai Lineage keywords can only be leveled into if the player has a lower level corresponding Rai champion. However, Mordred, Burnished Avenger that has the Flawless Spirit of Mordred Lineage must specify the entire name of the card [Flawless Spirit of Mordred] since it is not a named champion.
+
+Champions Bonus restriction abilities will use a champion&#x27;s name for determining when the restriction ability is unlocked. The restriction ability follows the convention of [Name] Bonus.
+
+Champions that have the Name of a champion card somewhere in their name do not receive the benefit of being a named champion for the purposes of naming conventions, such as for restriction abilities or lineages.
+
+Striking Tides will not have its restriction ability active if the player only controls Flawless Spirit of Mordred.
+
+PreviousGeneral Rules - Parts of a Card
+NextParts of a Card - Cost
+
+Last updated 8 months ago
+
+
+========================================
+ROUTE: https://rules.gatcg.com/game-mechanics/game-mechanics-turn-order
+========================================
+Copy
+On this page
+Game Mechanics
+Game Mechanics - Turn Order
+General Rules:
+
+Turn order follows Wake Up, Materialize, Recollection, Draw, Main, and End phases.
+
+In a two-player game, the first turn player skips their first wake up, materialization, recollection, and draw phases, and instead begins their turn in their main phase. The second player skips their first wake up, materialization, and recollection phases, and instead proceeds to their draw phase, followed by the main phase.
+
+In a multiplayer game, the first turn player will follow the sequence of events as denoted for the second player in the above point, i.e., they will not skip their first draw phase. Each other player will also follow the same sequence of events for each of their first turns.
+
+The turn player receives Opportunity at the beginning of the Recollection phase, the Main phase, and the beginning of the End phase. These are the only non-combat phases in which the turn player will be given Opportunity naturally.
+
+A phase where players are given or gain Opportunity can end if and only if the Effects Stack is empty, all players have passed Opportunity in succession, and all events or actions associated with that phase are completed.
+
+If no players are given Opportunity in a phase, that phase instead ends after all phase actions are completed and the Effects Stack is empty.
+
+Any effects that last “until end of [phase]” end as that phase ends before the next phase begins.
+
+Any effects that trigger “at the beginning of [phase]” are triggered and placed onto the Effects Stack and the turn player gains Opportunity when that phase begins.
+
+Game events can’t happen between phases and steps; events will always happen in one of the discrete phases or steps within a phase.
+
+The following pages discuss these topics:
+
+Wake Up Phase
+
+Materialize Phase
+
+Recollection Phase
+
+Draw Phase
+
+Main Phase
+
+End Phase
+
+Combat Phase
+
+Ending Phases
+
+Skipping Phases
+
+PreviousGame Zones - Object-Specific Zones
+NextTurn Order - Wake Up Phase
+
+Last updated 8 months ago
+
+
+========================================
+ROUTE: https://rules.gatcg.com/game-mechanics/game-mechanics-mastery
+========================================
+Copy
+On this page
+Game Mechanics
+Game Mechanics - Mastery
+Masteries are special non-object player functions and are typically granted by various effects. Players can only have one mastery at a time.
+
+General Rules:
+
+If you get another mastery, it replaces your current mastery.
+
+Cards interacting with certain masteries may have symbols and icons related to that mastery on the card.
+
+Cards that track and represent masteries cannot be placed or used in any decks (Main, Material, Sideboard) and only serve to visually reflect the active Mastery.
+
+Players may use anything as a token for the mastery to visually indicate it if they don&#x27;t possess the actual token card(s) for it. Do use the Index or this rules document to refer to the official Mastery text.
+
+Masteries:
+
+Divine Comedy
+                                            
+
+Divine Comedy is a Mage Ultimate Book mastery with a restricted activated ability that cascades through the four "pages" of the book.
+
+Divine Comedy&#x27;s ability is a "Dante Bonus" restriction ability that says "4: Activate this ability only once per turn, and only at slow speed. This ability costs 4 less to activate the first time you activate it. This ability&#x27;s activation can&#x27;t be negated. Cascade— "
+
+1 says: "Until the beginning of your next turn, your opponents can’t activate cards with an even reserve cost."
+
+0 is even.
+
+2 says: "As a Spell, destroy target non-champion object. When that object is destroyed this way, recover 4."
+
+The source of the ability is Divine Comedy.
+
+The object must go directly to the graveyard as a result of the destruction to add the trigger that recovers 4 to the Effects Stack. If the object is banished instead (typically due to a replacement effect) or is not destroyed, the recover 4 part of the ability will not trigger.
+
+3 says: "Until the beginning of your next turn, your opponents can’t activate cards with an even reserve cost."
+
+0 is even.
+
+4 says: "Remove all damage counters from your champion, then deal 20+X unpreventable damage to each champion your opponents control, where X is ten times the amount of damage counters removed this way."
+
+If the ability&#x27;s activation is copied, the copies may be negated.
+
+Each cascade effect is represented by a "page" of the Mastery: Inferno, Purgatorio, Paradiso, and Silenzio, as shown below.
+
+   
+The four pages of the Divine Comedy mastery.
+
+Fractured Memories
+                                             
+
+Fractured memories is an Assassin Skill mastery with two static abilities:
+
+The first ability is a "Merlin Bonus" restriction static ability that says, "Your champion has &#x27;On Ally Kill: Put X sheen counters onto your Fractured Memories, where X is the amount of sheen counters that were on the killed ally.&#x27;"
+
+The second ability is a "Merlin Bonus" restriction static ability that says, "Your champion has "On Champion Hit: You may move all sheen counters from the hit champion onto your Fractured Memories. When three or more counters are moved this way, deal 3 damage to that champion.&#x27;"
+
+Certain cards and abilities may have a "Sheen X+" restriction. This restriction ability statically checks the number of sheen counters present on the Fractured Memories mastery. If a sufficient number of sheen counters is present, the restricted ability becomes unlocked.
+
+On Enter abilities with a "Sheen" restriction can&#x27;t trigger unless the requisite number of sheen counters are present when the On Enter ability would trigger.
+
+Phantasmagoria
+                                                             
+
+Phantasmagoria is a Cleric Spell mastery that has three different abilities:
+
+The first ability is a static ability that says, "Non-Specter cards in your graveyard lose all abilities."
+
+The second ability is an "Alice Bonus" restriction static ability that says, "Whenever a Specter ally you control dies, put a haunt counter on Phantasmagoria."
+
+Haunt counters have no intrinsic abilities and do not confer any abilities themselves.
+
+The third ability is an "Alice Bonus" restriction triggered ability which says "At the beginning of your end phase, you may put all cards from your graveyard on the bottom of your deck in any order. If you do, put the top X cards from your deck into your graveyard, where X is the amount of haunt counters on Phantasmagoria."
+
+Servile Possessions
+                                              
+
+Servile Possessions is a Guardian Skill mastery has a modal triggered ability behind the "Ciel Bonus" restriction ability that says, "Whenever your champion attacks, depending on the number of Omens you have" has different resulting effects:
+
+1 or 2 Omens — That attack gets +1 power.
+
+3 or 4 Omens — That attack gets +2 power.
+
+5 or more Omens — That attack gets +3 power. Draw a card into your memory.
+
+The modes for Servile Possessions are mutually exclusive and not additive.
+
+The resolving trigger creates a continuous effect that statically applies the attack power bonus.
+
+"Omens" refers to any cards in the controlling player&#x27;s banishment with omen counters on them. Cards will remain omens even if Servile Possessions is lost.
+
+Shifting Currents
+
+Shifting currents is Mage Spell mastery with a Kongming Bonus restricted triggered ability that says, "At the beginning of your end phase, you may change the direction of your Shifting Currents to a different direction of your choice."
+
+Shifting Currents has four modes that may be chosen. Each mode is represented as a "direction" of either North, South, East, or West. Shifting Currents can only be set to one mode at a time, and changing the mode will overwrite the previous mode.
+
+The starting mode is always "North."
+
+Only one mode can be chosen at a time.
+
+If a card&#x27;s rules text references any of Shifting Currents&#x27; modes, it will be reflected as direction icons on the bottom left of the card.
+
+An adjacent direction for shifting currents is defined as the following: North and South are each adjacent to both West and East; West and East are each adjacent to both North and South.
+
+PreviousGame Mechanics - Counters
+NextGame Mechanics - Statuses
+
+Last updated 3 months ago
+
+
+========================================
+ROUTE: https://rules.gatcg.com/general-rules/general-rules-parts-of-a-card/parts-of-a-card-stats
+========================================
+Copy
+On this page
+General Rules
+General Rules - Parts of a Card
+Parts of a Card - Stats
+Durability
+
+Some cards have a durability stat noted on the bottom right side of the card designated with a shield icon. The durability of an object refers to the number of durability counters it currently has.
+
+The durability stat correlates to how many uses that card has or for how many attacks a weapon may be successfully wielded. Attacking removes a durability counter as combat ends.
+
+An object enters the field with durability counters equal to its durability stat.
+
+More durability counters may be placed on an object than the durability stat.
+
+Life
+
+Champions and allies have a life stat denoted on the bottom right of the card designated by a heart icon.
+
+The life stat represents how much damage an object may take before it dies or is destroyed.
+
+A champion will make cumulative damage taken via damage counters.
+
+Allies take damage as temporary damage that resets at the end of each turn.
+
+Power
+
+Ally, weapon, and attack cards have a power stat denoted on the bottom right of the card, designated by a sword icon.
+
+The power stat represents how much damage those cards would deal during combat as combat damage, either directly through an attack or as part of combat in the Intent.
+
+Speed
+
+Cards (typically actions) may have a written speed stat denoted as either Fast or Slow on the bottom right of the card.
+
+The speed stat of a card determines the timing rules and restrictions that activating that card must follow according to Fast or Slow player action conventions.
+
+PreviousParts of a Card - Element
+NextParts of a Card - Text Box
+
+Last updated 4 months ago
+
+
+========================================
+ROUTE: https://rules.gatcg.com/game-mechanics/game-mechanics-types-of-effects/types-of-effects-continuous-effects/special-continuous-effects
+========================================
+Copy
+On this page
+Game Mechanics
+Game Mechanics - Types of Effects
+Types of Effects - Continuous Effects
+Special Continuous Effects
+This section covers special continuous effects that modify game rules to significant degrees.
+Time Is Distorted
+
+When time is distorted, players skip their regular Materialize phase. Instead, they gain an additional materialize phase after their Main phase, before the End phase.
+
+The added Materialize phase follows the same turn-based action orders and any gaining of opportunity within the phase as with the default Materialize phase. However, this phase will not transition to another Recollection phase (and subsequent Draw and Main phase). After all players have passed on Opportunity successfully (if any Opportunity was given as a result of a materialization), the game will proceed to the End Phase.
+
+All players must pass Opportunity, and the Effects Stack must be empty in order to proceed from the Main phase to the Materialize phase, as players normally would when transitioning from the Main phase to the End phase.
+
+Time can&#x27;t be distorted again; any subsequent effects that distort time will do nothing. No additional material phase will be generated.
+
+PreviousTypes of Effects - Continuous Effects
+NextGame Mechanics - Objects and Targeting
+
+Last updated 1 year ago
+
+
+========================================
+ROUTE: https://rules.gatcg.com/game-mechanics/game-mechanics-turn-order/turn-order-combat-phase/combat-phase-attacking-and-the-combat-phase
+========================================
+Copy
+On this page
+Game Mechanics
+Game Mechanics - Turn Order
+Turn Order - Combat Phase
+Combat Phase - Attacking and the Combat Phase
+General Rules:
+
+An attack is an event that may be initiated by a player through an ally object or a champion object to an attackable unit or object.
+
+All units may attack the turn they enter the field as long as they are awake, unless that player is on their first turn and they are not the last player in the turn cycle.
+
+Attacks are declared as a slow player action during a player’s main phase.
+
+Attacks can’t be declared by allies without a power stat or with 0 or less power. Champions can declare attacks if they either have a power greater than zero, are wielding a weapon (that would allow the attack to have more than 0 power), or can declare attacks with a resolving attack card.
+
+Attack options for champions are not mutually exclusive.
+
+Allies with a power stat of zero may still declare attack if they would be wielding a weapon while an attack declaration is made if that weapon were to make the attack have greater than zero power.
+
+The same is true for Champions as noted in 1.c.ii.
+
+Attacking will rest the attacking unit as a cost to declaring an attack or activating an attack card.
+
+If there are any additional costs imposed for declaring attacks, they must be paid as attacks are being declared. If they can’t be paid, the attack can’t be declared.
+
+Attacking is a player action that begins a Combat phase.
+
+Only one combat phase will be initiated per attack declaration, and only one combat phase may resolve at a time. No player receives Opportunity during attack declarations.
+
+If an attack card resolves during combat and a new attack declaration is attempted, it will fizzle, and combat will continue as normal.
+
+Players can&#x27;t declare attacks on their first turn unless they are the last player in the first turn cycle. E.g., in a 4-player game, only the 4th player may declare attacks on their first turn of the game.
+
+Attacking has steps involving attack activation (if it is an attack card), declaration of the attack, and initiation of a Combat phase involving a Retaliation step, then a Damage step.
+
+Attack cards can still be activated without a legal attack target on the field; however, the attack will immediately fizzle when a target declaration can’t occur.
+
+Attack declarations from allies and champions must specify the attack target during declaration. If there is no valid target, the attack cannot be declared.
+
+While an attack attempts to resolve, it will go through some state-based checks. If any of the following are true, the attack will fizzle as it attempts to resolve.  No attack will be declared, and no combat phase will begin.
+
+The attack is attempting to resolve while another card or ability is on the effects stack
+
+The player who controls the attack is not in a Main Phase
+
+It is not the controlling player&#x27;s turn.
+
+Target declarations of attacks using attack cards are declared after the attack cards resolve and enter a champion’s intent zone. There is no window between an attack card resolving and entering the intent zone in which a player is given Opportunity.
+
+After an attack declaration, objects and players involved in the initiated combat phase assume certain roles: The player controlling the attacked objects is designated the defending player; the player controlling the attacking units is designated the attacking player. The unit attacking immediately is designated an attacking unit, or attacker, and gains the "attacking" property. Similarly, the target/targets of the attack also becomes/become the defending object, or defender, and gain the "defending" property. 
+
+The role of attacking and defending players remains defined until the end of the combat phase, regardless of whether any objects are currently attacking or defending.
+
+If a defending object becomes an illegal or invalid target for an ongoing attack, the defending object immediately stops being a defending object as a result of state-based effects and loses the defender/defending object role.
+
+An attacking unit/attacker will retain this role until the end of the combat phase, similarly to players. If its attack has no current target/no valid target, effects may still change the target of the attack to a legal target.
+
+Attacks performed through a champion may be performed through a wielded weapon, through activating an attack card, attacking normally if the champion has a power stat greater than 0, or any combination of these simultaneously. 
+
+Attacks declared by wielding a weapon may be performed in the main phase using slow timing conventions.
+
+If a player attacks through their champion using an attack card, the player must announce whether or not they will have the champion wield a weapon during the attack declaration (after the attack card has resolved and entered the intent zone).
+
+If a player does not announce a weapon wield during this time, a weapon can&#x27;t be chosen to be wielded later in combat.
+
+The power stat of the champion (if the champion has a power stat) and all of the cards, objects, and effects involved in the attack, as well as damage-altering effects, are combined only during the damage step. Cards and objects used in an attack can include any cards in the intent zone, wielded weapons, or any other cards specified during attack declarations. All cards and objects involved in an attack will contribute their power during damage calculation, regardless of card typing.
+
+Even if all cards in the intent or weapons used in the attack were to leave the field, the champion is still considered attacking, and their attack will benefit from any effects applied to the current attack or to the champion itself.
+
+If a weapon leaves the field before damage is dealt by a champion, any damage that would be dealt due to the weapon will not be calculated during the damage step of the combat phase. If the weapon is type-changed during an attack it was used, it will still be considered as a card involved in the attack and will still contribute its power in the damage calculation if it still has a power stat.
+
+After an attack card resolves, it enters the intent where the attack is reflected, and modifiers may affect it.
+
+To represent a resolved attack card, players should place the card somewhere in the play area visible to all players. This will be considered a part of the intent until the end of combat.
+
+While in the intent until the Damage Step, all cards involved in that attack are subject to any effects that may modify components of that attack. (E.g., weapon power, ally power, modifiers to the power of the attack itself.)
+
+If an attacking unit were to leave the field before the Damage Step of combat, no cards involved in the attack will deal damage during the Damage Step.
+
+If an object being attacked were to leave the field before the damage step, that object would never be dealt the damage it would have been dealt.
+
+Players can’t target objects they control with attacks.
+
+If an attacking or defending object were to have its controller change to another player, it will be immediately removed from combat and lose the attacker or defender role, respectively.
+
+When an object is designated as an attacker or defender (i.e., they are given one of these roles in combat), that object will retain that role even if the object type changes.
+
+Objects wielded for combat or otherwise used for combat will similarly remain wielded.
+
+PreviousTurn Order - Combat Phase
+NextCombat Phase - Attack Declaration
+
+Last updated 19 days ago
+
+
+========================================
+ROUTE: https://rules.gatcg.com/general-rules/general-rules-card-types/card-types-functional-subtypes
+========================================
+Copy
+On this page
+General Rules
+General Rules - Card Types
+Card Types - Functional Subtypes
+Some subtypes of cards are functional. That is, they might have specific rules that pertain to how the card can function differently from or in addition to the rules of the card type.
+
+Functional Domains
+
+Siegeable
+
+"Siegeable" is a subtype modifier for domains that allows them to be declared as attack targets.
+
+Siegeable domains are not units and can&#x27;t die.
+
+Cards that target a unit will not be able to target a Siegeable domain unless it is a type of unit in addition to its other types.
+
+Attacks with Cleave will include siegeable domains in the set of defending objects on attack declarations.
+
+Siegeable domains can&#x27;t be chosen as an attack target as long as there is a legal object with Taunt is in play that must be attacked first.
+
+Siegeable domains have an innate durability stat that determines how many durability counters that domain will enter the field with.
+
+Whenever a siegeable domain would take damage, that many durability counters are removed from the domain.
+
+On Hit abilities will still consider the damage as dealt even if it is not marking damage in any form.
+
+Siegeable domains will be destroyed as a state-based effect if it has no remaining durability counters (its durability reaches zero).
+
+Functional Items
+
+Bullet / Arrow
+
+Bullet and Arrow are functional item subtypes with a power stat.
+
+Functional Actions
+
+Aethercharge
+
+Aethercharge is a functional spell subtype with a power stat.
+
+Functional Weapons
+
+Gun / Bow / Aetherwing
+
+Gun, Bow, and Aetherwings are functional weapon subtypes. They must be “Loaded” to be wielded for an attack. 
+
+Guns, Bows, and Aetherwing weapons can&#x27;t be wielded in conjunction with attack cards.
+
+See Loaded Cards; an object that has been Loaded will put all of its Loaded Cards into the Intent when it is used during attack declarations.
+
+PreviousCard Types - Supertypes
+NextGeneral Rules - Card Characteristics
+
+Last updated 4 months ago
+
+
+========================================
+ROUTE: https://rules.gatcg.com/glossary/type-list
+========================================
+Copy
+On this page
+Glossary
+Type List
+This section is dedicated to listing all valid options of categorical characteristics of cards (excluding play speeds of Fast and Slow. Stat-based characteristics are also excluded).
+
+Elements
+
+Special Elements: Norm, Exalted
+
+Basic Elements: Fire, Water, Wind
+
+Advanced Elements: Arcane, Astra, Crux, Exalted, Exia, Luxem, Neos, Tera, Umbra
+
+Types
+
+Action, Ally, Attack, Champion, Domain, Item, Mastery, Phantasia, Weapon, Status
+
+Pantheon Specific: Greater Boon, Lesser Boon
+
+Supertypes: Regalia, Unique, Unlockable
+
+Subtypes
+
+Accessory, Adjuvant, Aenean, Aethercharge, Aetherwing, Angel, Animal, Antelope, Ape, Apparition, Armor, Arrow, Artifact, Ascendant, Assassin Automaton, Avatar, Axe, Bauble, Bear, Beast, Bird, Bishop, Boar, Book, Boots, Bow, Bull, Butterfly, Castle, Cat, Cataclysm, Catalyst, Chessman, Cleric, Cloak, Command, Component, Construct, Craft, Crossroads, Crystal, Curse, Dagger, Deer, Device, DisCorp, Distortion, Dog, Dolphin, Dragon, Dryad, Elemental, Elysian, Factory, Fairy, Fan, Farm, Fatebound, Fatestone, Fist, Flower, Flowerbud, Flute, Food, Fox, Fractal, Gate, Gloves, Golem, Guardian, Gun, Hammer, Harmony, Herb, Horn, Horse, Human, Instrument, Isle, King, Kingdom, Kitchen, Lash, Leaf, Lion, Mage, Map, Market, Maul, Melody, Monkey, Mouse, Mushroom, Obelisk, Otter, Pangolin, Pawn, Phoenix, Phone, Polearm, Potion, Powercell, Program, Queen, Rabbit, Raccoon, Reaction, Resonator, Rhino, Ring, River, Robe, Rook, Root, Ruins, Scepter, Scripture, Selkie, Serpent, Settlement, Shadow, Shard, Sheep, Shenju, Shield, Siegeable, Signature, Skill, Slime, Snake, Solvent, Song, Specter, Spell, Spire, Spirit, Squirrel, Staff, Suited, Sword, Tamer, Throne, Tiger, Trial, Turtle, Ultimate, Unicorn, VelTech, Wand, Warrior, Weasle, Whale, Whip, Wolf
+
+Class Subtypes: Assassin, Cleric, Guardian, Mage, Ranger, Spirit, Tamer, Warrior, Anomaly
+
+Functional Subtypes: Aetherwing, Aethercharge, Arrow, Bow, Bullet, Gun, Siegeable
+
+PreviousGame Terms
+
+Last updated 19 days ago
+
+
+========================================
+ROUTE: https://rules.gatcg.com/general-rules/general-rules-card-characteristics/double-faced-cards
+========================================
+Copy
+On this page
+General Rules
+General Rules - Card Characteristics
+Double-faced Cards
+In Grand Archive, some cards exist that have two faces, or two sides, each with separate characteristics as opposed to a single side of information and rules text with an information-less card back. There is only one type of double-faced card in Grand Archive, currently.
+General Rules: 
+
+Double-faced cards have no card back and, instead, have another full card face with characteristics and rules text. The default cost symbols of the card are replaced such that the reserve or memory cost icon reflects which side of the card is being examined, in addition to an embossed upward-pointing arrow in the bottom left of the card.
+
+The "default side" of a card is represented by the default appearance of the cost icons located on the top left of the card. This is noted by solid cost bubbles, either yellow for reserve or blue for memory. It will also be absent of the downward-pointing arrow found on the flip side.
+
+The side of the card that replaces the regular Grand Archive card back is the "flip side." The flip side is denoted by the embossed downward-pointing arrow in the reserve or memory cost bubble, in addition to a solid downward-pointing arrow on the bottom left of its text box.
+
+To flip a card to another side during a game, the rules text will typically tell a player to "transform" the card as a player action. Transform is the player action that means to flip a card to the other side.  
+
+Double-faced cards must be played on their "default side" initially. This side is represented by the typical reserve and memory cost icons found on regular, non-double-faced cards. The side with the modified symbol (shown by an embossed arrow on "Fatebound" or "Fatestone"-subtyped cards printed in Abyssal Heaven) can&#x27;t be played. If a card is currently on its flip side on the field, it is considered "transformed" (and has the transformed property).
+
+Only the characteristics (rules text, abilities, stats, name, type, etc.) on the face-up side are considered for game actions and evaluating the game state. While not on the field, only the default side of the card is considered for characteristics in all other zones.
+
+If a transformed double-faced card is moved from the field to any other zone, it must be physically flipped back to the default side. Last-known information will still consider any characteristics of the transformed side, if applicable.
+
+If a transformed double-face card has a different type than the type on the default side that would change the rules about which zone it would be moved to, it would move to the zone corresponding with the appropriate rules applied to the default side of the card.
+
+E.g., If Seiryuu, an ally with a reserve cost is destroyed by any effect, the default side of the card, Fabled Azurite Fatestone, is examined when determining which zone the card would be placed in. In this context, "Seiryuu" would be placed in Banishment, flipped back to its default side as the Fatestone. Similarly, if an effect attempts to move Seiryuu to the hand, memory, or main deck, it will instead be returned to the material deck as Fabled Azurite Fatestone, a regalia item.
+
+If a player has knowledge permissions associated with a double-faced card (i.e., that card is either public or private to that player), they may examine either side of the card by flipping it.
+
+Flipping it in this way will not be considered a transformation.
+
+If a double-faced card is copied, only the characteristics of the present side are copied.
+
+If a card copies the characteristics of a transformed card, the copy will share the characteristics of that card in its transformed state.
+
+Copies of double-faced cards cannot themselves transform. If a player attempts to transform a copy of a card that is either transformed or can be transformed, nothing will happen, and the action is skipped. Any costs paid will not be "refunded."
+
+E.g., If a player banishes a Clockwork Amalgam that has copied Suzaku, a transformed ally, and opts to pay for the On Banish ability, Clockwork Amalgam will stay banished as it is not itself a double-faced card and can&#x27;t transform.
+
+Double-faced cards can still be considered "face-down." In this situation, a placeholder card with a default Grand Archive card back should be used to represent the card. A face-down double-faced card will not be considered transformed, will have no characteristics other than being a card, and should be treated as a non-double-faced Grand Archive card. The use of opaque sleeves is suitable for hiding the back of a double-faced card, and the opaque card back may be used to treat the card as "face-down."
+
+Transforming a double-faced card does not cause it to become a new object; however, any static abilities that become active as a result of the transformation will receive a new timestamp.
+
+Any continuous effects that previously applied to the default side, will continue to apply to the transformed card, if applicable.
+
+When choosing a card name for any effects, the name of the transformed card may be used. Only cards with the chosen name will have that effect applied to them, regardless of the name on the other side of the card.
+
+It is recommended that players use opaque card sleeves when playing with double-faced cards to represent them as face down with a uniform card back applied to a deck. This is mandatory in a tournament setting.
+
+PreviousGeneral Rules - Card Characteristics
+NextGame Mechanics
+
+Last updated 1 year ago
+
+
+========================================
+ROUTE: https://rules.gatcg.com/game-mechanics/game-mechanics-card-and-object-information
+========================================
+Copy
+On this page
+Game Mechanics
+Game Mechanics - Card and Object Information
+General Rules:
+
+Information on cards or objects considers aspects including status, characteristics, stats, counters, activation/materialization modes, costs paid, and any information related to the abilities of the card or object. Essentially, all of the details necessary to determine effects, state-based actions, and interactions in a game state are carried by cards and objects within the game.
+
+Last-Known Information
+Sometimes, card and object information is checked when a card or object changes or would change zones. In this case, a concept known as last-known information is used.
+
+Last-known information examines all of the aforementioned aspects of the object in the context where a card or object has changed zones from the point the required information for an effect is examined. Therefore, last-known information is defined as the information the card or object had before leaving the zone it was supposed to be in during the check.
+
+This information only examines the last zone and cannot relate information about the card or object it was across two or more zone changes.
+
+Both On Leave and On Death abilities use last-known information for their effects. 
+
+E.g., in the case of Slime King, the Slime King ally can track information from the activation of the Slime King card. When the On Leave ability triggers and Slime King has left the field, the ability will examine the information on the Slime ally cards carried by the Slime King object, even though it would have left the field.
+
+PreviousGame Mechanics - Properties and States
+NextGame Mechanics - Copy
+
+Last updated 8 months ago
+
+
+========================================
+ROUTE: https://rules.gatcg.com/game-mechanics/game-mechanics-playing-cards/playing-cards-resolution
+========================================
+Copy
+On this page
+Game Mechanics
+Game Mechanics - Playing Cards
+Playing Cards - Resolution
+General Rules:
+
+Resolution of cards happens after all costs for playing the card are paid, the card is played, passes legality checks, is placed into the Effects Stack (along with its corresponding play method instancing, such as a card activation, materialization or bestowment) and no player has taken any player actions or the game state has not changed in a way that would invalidate the card.
+
+A card&#x27;s corresponding activation/materialization/bestowment instance is then resolved when the above conditions are met and while no other game actions are taking place; these instances are resolved at discrete points of time within a game, with each instance having its own point in time to resolve.
+
+Resolving a card&#x27;s activation/materialization/bestowment causes the game to examine the card on the effects stack and either has the player perform or enact all effects and instructions listed on the card in top-to-bottom order, step by step, or (in the case of object-type cards) creates an objects with the described characteristics and properties that follow from the source card of that activation/materialization/bestowment. 
+
+Resolving an instance of an activation/materialization/bestowment will cause a simultaneous state-based check on whether or not any additional instances are associated with the source card. If the last instance is currently resolving, the source card will be removed from the Effects Stack and either go to the Graveyard (or Banishment, in the case of cards with memory costs) or become an object on the field.
+
+E.g., If an effect says “Glimpse 2. Draw a card,” the player must first Glimpse 2, only after which they can draw a card. No state-based checks occur between each instruction.
+
+“You” printed on a card or implicit in commands are directed to the controller, while other specified players or objects are referenced according to target declarations on activation/materialization/bestowment.
+
+All effects will resolve from the perspective of the player who controlled the effect in the Effects Stack.
+
+Some effects specify "may" as a permission-based clause during the resolution of an effect or ability. For these effects, the specified player will choose to accept or reject the option offered during the resolution. There is no later point in time at which this decision can be made.
+
+If any optional choices are made for any effects during a resolution, such as "you may X" where X is a requirement, cost, or action, the player must completely do X for any related effects to happen; players can&#x27;t partially fulfill the condition on optional effects. Typically, these effects are tied to a default case of "if you don&#x27;t," which will automatically be applied if the optional cost/action is not taken.
+
+All champions, allies, weapons, items, domains, tokens, and other objects will enter the field or intent under the control of the player who controlled the corresponding card or effect that would generate the object in the Effects Stack
+
+All action cards will resolve from the perspective of the player who controlled the corresponding card in the Effects Stack.
+
+As attack cards resolve, the game will check if it is legal for its controller to initiate a combat phase. If it is, the attack card will resolve and enter a player’s champion’s intent from the perspective of the player that controlled the corresponding card in the Effects Stack. If a combat phase cannot be initiated (e.g., an attack card was activated at fast speed during the opponent’s turn), the attack fizzles as a state-based action.
+
+Replacement effects do not replace any actions taken during the resolution of a card; they may only adjust the outcome of that action after it has been performed. As a result, reflexive triggers that are part of a resolution contingent upon an action being performed will see the action as completed even if the result of that action is modified through a replacement effect.
+
+A card is resolved when all of its materializations or activations have resolved from the Effects Stack, including the original and/or any copies. A card resolves and is removed from the Effects Stack as a result of state-based checks. 
+
+If a card has text that modifies its resolution (such as being banished instead of going to the graveyard) or the destination zone were to be changed due to a replacement effect or other ability, the destination zone is maintained if it is ngated. This is also true for rules set by supertypes, such as Regalia.
+
+Checking Resolution
+
+Before a card activation/materialization/bestowment begins resolving, the game will perform a check to make sure that all conditions for successful resolution are met.
+
+For champions, a level-check and lineage check will be performed in addition to any other legality checks upon attempted resolution of a champion materialization.
+
+If the resolution is deemed illegal in any way, it will instead “fizzle”; if something fizzles any of the effects that would occur during its resolution don&#x27;t, and it would not become an object if it were to do so.
+
+The phrasing “Up to [X] target [object]” on cards and effects is treated as optional conditions and will not impact whether or not a card will resolve correctly. The same is true for wording such as "any number" or "any amount" for chosen targets.
+
+Cards and effects that specify and quantify the necessary targets that must be chosen on the declaration of activation or playing of the card must have each of its targets still be valid/legal upon resolution.
+
+A card resolves if and only if the targets selected are all still legal targets for the event upon resolution (apart from “Up to [X]” target phrasings).
+
+If any of the necessary/required targets become illegal/invalid at the point of resolution, the entire card/effect does not resolve, regardless of other legal targets. If a card does not resolve this way, the card is then sent to the graveyard (or, if it is regalia, to banishment).
+
+PreviousPlaying Cards - Costs and Memory
+NextGame Mechanics - Abilities
+
+Last updated 13 days ago
+
+
+========================================
+ROUTE: https://rules.gatcg.com/game-mechanics/game-mechanics-miscellaneous-topics/special-game-actions-and-turn-based-actions
+========================================
+Copy
+On this page
+Game Mechanics
+Game Mechanics - Miscellaneous Topics
+Special Game Actions and Turn-based Actions
+General Rules:
+
+Special and turn-based game actions are events that either a player takes or which the game will perform that cannot be responded to by any players in any circumstances.
+
+No players are considered the source for turn-based actions.
+
+Opportunity is never given nor are players able to obtain Opportunity during special and turn-based actions being completed.
+
+Special game actions are excluded from modifications to game rules by rules text of cards and effects.
+
+E.g., Eternal Magistrate can&#x27;t prevent Lv 0 Spirit champions from being placed onto the field during a player&#x27;s first turn as this is a special game action.
+
+Special game actions:
+
+Putting into play a Level 0 champion at the start of the game. This also does not count as a materialization.
+
+Player concession
+
+Loading cards using the Aethercalling ability.
+
+Pre-game actions
+
+Turn-based actions:
+
+Waking up objects as part of the Wake Up phase
+
+Players returning cards from their memory to their hands as part of recollection
+
+Players drawing a card as they enter the draw phase.
+
+Damage being dealt simultaneously during the damage step of the combat phase.
+
+Putting charge counters on cards with On Charge abilities during recollection.
+
+Declaring retaliating units during the Retaliation Step of combat.
+
+During the end phase:
+
+Removal of temporary marked damage
+
+Ending end-of-turn effects ("until end of turn, this turn, as your turn ends," etc.)
+
+Discarding down to imposed hand size limits.
+
+PreviousOrdering Cards
+NextState-based Checks and Effects
+
+Last updated 7 months ago
+
+
+========================================
+ROUTE: https://rules.gatcg.com/game-mechanics/game-mechanics-miscellaneous-topics/searching-and-finding
+========================================
+Copy
+On this page
+Game Mechanics
+Game Mechanics - Miscellaneous Topics
+Searching and Finding
+General Rules
+
+Searching means looking through a set of cards, typically to select one or more cards from that group for a purpose. Finding a card is selecting a card or cards from that set.
+
+If an effect instructs a player to search for or find a card with certain characteristics (cost, name, element, etc.) in a private zone, the player has the option to not select a card, even if there is a legal choice. This can be considered an optional "failure to find." 
+
+If there is a legal choice among revealed cards or legal choices among public cards, players do not have the option to decline choosing the legal card, i.e., they cannot opt for a failure to find.
+
+ 
+
+E.g., Incarnate Majesty instructs a player to put The Majestic Spirit from their material deck (or banishment) onto the field. This gives permission to that player to search the Material Deck (a private zone granting private information access) as well as the Banishment (a public zone) for The Majestic Spirit.
+
+If an effect instructs a player to find or search for a card without defined characteristics (stated as "a card"), a card must be chosen if there is at least one legal choice. Players cannot fail to find a card in this case.
+
+Some effects may ask a player to move or put a card from one zone or set of cards to another. This action requires that a player search for a card with the matching or required characteristics to proceed with moving that card. These effects will often specify what zones may be searched.
+
+Any time an effect would specify that a player would search for or activate a card from a zone, or that a player would materialize a card from the material deck, that effect resolves and proceeds if no card is a legal choice or no card is found. There will not be a change in game state.
+
+PreviousRounding
+NextTracking Information
+
+Last updated 19 days ago
+
+
+========================================
+ROUTE: https://rules.gatcg.com/general-rules/general-rules-ending-the-game
+========================================
+Copy
+On this page
+General Rules
+General Rules - Ending the Game
+General Rules:
+
+A game of Grand Archive ends when a player wins or when the game ends in a draw. 
+
+Conditions that determine the outcomes in rule 1 above happen after state-based checks occur, before any player in a match would receive Opportunity . (For simplicity, this is omitted from other mentions in the context of regular mechanics and implied synonymously with the process of resolving state-based checks that check when conditions to cause game events to transpire are met.
+
+A player losing the game, winning the game, or players drawing a game is not a game event that may be responded to by any player action (such as playing cards or activating abilities); the game is over and the steps to start the next game will begin.
+
+A player wins the game if any of the following become true:
+
+All opponents’ champions die
+
+All opponents do not control a champion when a player receives Opportunity and those players previously controlled a champion
+
+All of the player’s opponents have lost the game
+
+An effect states that the player has won the game
+
+A player loses the game if any of the following become true:
+
+Their champions die
+
+The player does not control a champion when a player receives Opportunity and previously controlled a champion
+
+That player attempts to draw a card from an empty deck
+
+An effect states that the player has lost the game
+
+They concede
+
+They would win and lose simultaneously
+
+A game ends in a draw if either of the following is true:
+
+An effect states the game is a draw
+
+All remaining players lose or win the game simultaneously
+
+When a player loses a game, all cards and objects owned by that player are removed from the game and returned to that player. All face-down cards with specified properties or characteristics (i.e., those beyond simply being a card) are revealed; those cards are turned face-up and shown to all players before that player may add those cards to their original decks for shuffling. (See here for information on properties)
+
+In a multiplayer game, if that player controlled another player’s object(s) and that object(s) did not have a previous controller, that object will immediately cease to exist in the current match. Otherwise, the object will return under the control of its previous controller. Any effects that are pending resolution that, after state-based checks, have a legal target will continue to resolve. If the losing player is the active player, after all pending effects have resolved, the game will immediately proceed to the End Phase of that turn before the turn becomes the next player&#x27;s turn.
+
+An object ceasing to exist as a result of a player losing the game will not be considered to have died, be destroyed, be banished, or have any other change of game state applied to it other than the object having left the field of play.
+
+E.g., if that object has an “On Leave” ability or would trigger an ability of another object observing that object to leave play, only those abilities will trigger.
+
+After a game ends, all cards and objects owned are then returned to their respective owners. 
+
+If playing a game within a match structure (such as a best-of-three in a tournament setting), main deck and material deck cards are reshuffled in their respective decks, and any tokens and generated cards are set aside.
+
+PreviousPre-game Actions
+NextGeneral Rules - Format Conventions
+
+Last updated 4 months ago
+
+
+========================================
+ROUTE: https://rules.gatcg.com/general-rules/general-rules-card-types/card-types-champion
+========================================
+Copy
+On this page
+General Rules
+General Rules - Card Types
+Card Types - Champion
+General Rules
+
+Champion is also an object type; a champion is placed on the field as a champion object. A champion object is also an champion unit.
+
+Champion cards start in the material deck.
+
+A Level 0 Spirit champion card must be put onto the field on each player’s first turn. This is treated as a special game action and cannot be responded to.
+
+Players may not materialize Level 0 champions.
+
+Champions can attack only through attack cards or by using weapons. Most champions do not inherently have a power stat and, therefore, can&#x27;t inherently attack or retaliate against attacks.
+
+Attacking rests a champion as a cost, either from activation of an attack card or by an attack declaration through a weapon.
+
+Attack declarations made as a result of an attack card entering the Intent do not rest as a cost.
+
+Champions with a power stat may declare an attack without an attack card or weapon, just as allies can.
+
+Champions statically enable non-norm elements for the controlling player. Champion cards in a lineage will grant a player access to all elements included among their element types.
+
+Champion names for lineages will typically be considered without prefixes, suffixes, titles, epithets, or any other naming ornamentation for the card.
+
+Champions can be materialized from the material deck as long as they have a legal lineage requirement and are level N+1, where N is the current level of a champion on the field under that player&#x27;s control.
+
+If the materialized champion becomes N+2 with respect to the champion in play, the materialization becomes illegal and fizzles.
+
+If a Champion card would be put into a graveyard from anywhere, it is instead banished.
+
+The element identity of the champion consists of all elements among champion cards within the lineage.
+
+Leveling Up
+
+A champion can be incrementally leveled by placing the next level champion card on top of that champion’s “lineage." The next level champion is placed on top of the previous level champion. This is known as leveling up the champion. Leveling a champion can be a result of materializing a champion card during the materialize phase or as a result of effects that instruct a player to “level up” their champion.
+
+Champions are leveled by a player when a champion whose base level is N+1 is selected from the material deck and played, usually by selection for materialization with memory costs paid. N refers to the printed level of one of that player’s champion cards on the field and does not consider additional level-modifying effects.
+
+E.g., Lorraine, Wandering Warrior is a Level 1 champion regardless of how many effects state “your champion gets +X level” and can level up into a valid Level 2 champion from the material deck.
+
+Players ignore element requirements/restrictions when materializing a champion or leveling a champion up.
+
+E.g., A player who controls Lorraine, Blademaster with a Spirit of Fire in the Lineage may still level up the champion into Lorraine, Crux Knight without previously having the Crux element enabled.
+
+Leveling up a champion requires a player to place the new champion card on top of the existing champion card as part of the lineage. It keeps the same rested/awake property. I.e., if a rested champion levels up, it will remain rested.
+
+Leveling up a champion does not use the effects stack. If a champion card is materialized, leveling up will happen as a result of the resolution of the champion card.
+
+The entire stack of cards consisting of a Champion and the cards in the “Inner Lineage” in its entirety is referred to as the “Lineage.”
+
+Only the top card of the lineage is treated as an object, i.e. the Champion, and all inherited effects within the “Inner Lineage” cards apply to the Champion.
+
+The Champion is considered the champion object that is on the field.
+
+A new champion card being placed on top of the original champion does not count as a new object entering the field. It will still count as a new champion card entering the lineage. Therefore, the addition of that card to the lineage will trigger any On Enter abilities of the topmost champion card in the lineage.
+
+When a champion leaves or enters the field, it will do so with all cards within its inner lineage as well as its counters (Enlighten, Level, etc.).
+
+If a new object were to replace the current champion and its lineage, no attributes of that lineage carry over, such as enlighten counters or damage counters.
+
+Only Inherited Effects from among cards in the lineage will contribute to the effects and abilities of the champion of the lineage; any other characteristics from the inner lineage such as card name, cost, class identity, types, non-Inherited Effect abilities, life stats, and power stats are ignored.
+
+Players can only level up champions they control.
+
+Players can&#x27;t play nor level up champions they do not meet leveling requirements for.
+
+Deleveling
+
+A player may delevel a champion as a cost or as a result of an effect or certain abilities. For a player to delevel a champion, that player takes the top-most champion card in that champion’s lineage and returns it to the Material deck.
+
+PreviousGeneral Rules - Card Types
+NextCard Types - Ally
+
+Last updated 3 months ago
+
+
+========================================
+ROUTE: https://rules.gatcg.com/game-mechanics/game-mechanics-miscellaneous-topics/naming
+========================================
+Copy
+On this page
+Game Mechanics
+Game Mechanics - Miscellaneous Topics
+Naming
+General Rules:
+
+The source of an ability is considered the object that instanced the ability on the effects stack, whether the ability was triggered or activated. If any effects are dependent upon the characteristics of the source object and that object were to no longer exist at the time the associated ability resolves, it will consider last-known characteristics or values.
+
+Each card will always refer to itself as “this card” when it is a non-object card.
+
+Cards will use the printed name of the card when it becomes an object.
+
+Any references to that name are self-referential and an ability will only refer to other objects with the same name explicitly.
+
+Each ability that refers to its source by its object name will only refer to the source of those abilities and not any other objects by the same name.
+
+Self-referential names in the rules text of an object can be dynamically changed if another object gains that ability or becomes a copy of that object with a different name. 
+
+E.g., A Tome of Sacred Lightning that has banished a Tome of Knowledge after activation will have “Banish Tome of Sacred Lightning: Draw a card.” rather than “Banish Tome of Knowledge.”
+
+Some cards ask a player to name a card or to choose a card name. When instructed to do so, the player must reference the desired card by name explicitly (or through a detailed description for mutual understanding). The card instructing to choose a name will consider the specified cards for its effects. 
+
+Tokens are not considered cards and can&#x27;t be named.
+
+PreviousPlayer Action Legality
+NextEffects
+
+Last updated 1 year ago
+
+
+========================================
+ROUTE: https://rules.gatcg.com/general-rules/general-rules-card-characteristics
+========================================
+Copy
+On this page
+General Rules
+General Rules - Card Characteristics
+General Rules
+
+A characteristic of a card or object is any part of the card that can be referenced by effect text or the game. Characteristics can include:
+
+Element
+
+Cost
+
+Types (including supertypes and subtypes)
+
+Abilities
+
+Stats (power, life, durability)
+
+Speed (fast, slow)
+
+Name
+
+Characteristics do not include properties or states.
+
+Type-Overwriting and Type-setting
+
+If an effect sets an object&#x27;s typing to a specified type, it will replace the originally noted typing. Any typing not modified is retained, such as subtyping.
+
+If the specified overwriting sets the card type, it will also lose its supertypes. Supertypes must be redefined whenever a card’s type is set or overridden.
+
+E.g., Triskit, Angel of Guidance, loses the original Unique Ally typing if a player accepts the On Enter ability and will instead become a Unique Champion. Subtyping is conserved, and Triskit will still be a Warrior Angel.
+
+Type-Acting
+
+If an effect states that an object may perform an action “as though it were [object type],” it will not set nor overwrite its own type to match that as the type it is acting as.
+
+These effects may allow objects to behave as other object types but will not innately change their own type nor the targeting, damage, timing, and other attributes specific to its own type.
+
+Card effects will generally specify what behavior is granted in the effect text.
+
+Type-Expansion
+
+If an effect confers additional types to an object or card, it will then have all attributes of all of its card types without duplication of any overlapping attributes or behaviors.
+
+If any characteristics overlap where their rules conflict, such as being sent to banishment versus graveyard when being destroyed, the more restrictive characteristic applies (banishment being more restrictive than the graveyard as a designated zone).
+
+Stat-Setting
+
+If an effect were to set or establish a card or object&#x27;s stat (such as power or  life) where that card or object did not previously have such a stat, it is initially given that stat with a default value of 0 before any stat-setting is applied. 
+
+PreviousCard Types - Functional Subtypes
+NextDouble-faced Cards
+
+Last updated 9 months ago
+
+
+========================================
+ROUTE: https://rules.gatcg.com/game-mechanics/game-mechanics-turn-order/turn-order-end-phase
+========================================
+Copy
+On this page
+Game Mechanics
+Game Mechanics - Turn Order
+Turn Order - End Phase
+General Rules:
+
+First, any "beginning of the end phase" abilities are placed on top of the Effects Stack. This includes any delayed triggers that would put an ability on the Effects Stack. 
+
+Only objects on the field or active cards in play during this step can have their abilities enter the Effects Stack at this point. If any future objects enter the field or additional delayed triggers corresponding to an end phase were to be generated, they will be put onto the Effects Stack during the next available end phase.
+
+Opportunity: Second, the turn player receives Opportunity. This step is considered "before end of turn" and is the only time players are given Opportunity to act before this turn proceeds to the third and last step, termed "clean-up."
+
+Clean-up: Third, after all effects are resolved and all players have passed on Opportunity in succession, the game immediately proceeds through a series of the following special game actions that happen simultaneously:
+
+Temporary damage marked on allies is removed.
+
+Any “until the end of the turn,” “this turn” or other (similar effects (EOT)/one-shot effects) end, and any effects that happen “as turns end” or “as your turn ends” (or other variations) occur.
+
+If any hand-size or memory-size limits are imposed, the turn player must discard cards from either of the zones until the limit is not exceeded.
+
+If any of the events in step 3 were to cause a change in the game state, the turn player gains Opportunity after each ability pending resolution is placed onto the Effects Stacks, and (after the Effects Stack is empty and all players have passed Opportunity) the game will then start another Step 3 of the end phase.
+
+After Step 3 is finished and Step 4 confirms no change in the game state, the current turn ends, the next player in turn order becomes the turn player, and they start their turn at the Wake Up phase.
+
+PreviousTurn Order - Main Phase
+NextTurn Order - Combat Phase
+
+Last updated 11 months ago
+
+
+========================================
+ROUTE: https://rules.gatcg.com/general-rules/general-rules-format-conventions
+========================================
+Copy
+On this page
+General Rules
+General Rules - Format Conventions
+Each standard constructed game of Grand Archive is played between two players, each with their own main deck and material decks. The same is true for draft formats, including sealed draft or traditional draft.
+General Rules
+
+Card names, costs, and their elements must exactly match a corresponding card in the Grand Archive Index to be considered legal for deck building.
+
+Tournament formats, which include structured matches, sideboarding rules, round time limits, etc., are not covered in the GA comprehensive rules and are discussed in a separate document.
+
+In non-sanctioned matches, a card whose information (such as name, cost, element...) is modified to that of another card may be treated as if it were the card the modified card would represent (if such a card exists within the Index).
+
+The effects of a given card will behave based on the listed rules and effects of the corresponding card in the Index, regardless of the text box of the card or any modifications therein.
+
+Standard Constructed Rules
+
+Main decks can have a minimum of 60 cards and a maximum of four copies of a card with the same name.
+
+Material decks can have a maximum of 12 cards and a maximum of one copy of a card with the same name.
+
+Material decks must contain a Level 0 champion at minimum.
+
+Sideboards contain a maximum of 15 cards. Sideboards use a 15 point system where cards in the Main Deck are worth 1 point and Regalia/Champion cards are worth 3 points. Sideboards can consist of any combination of Main Deck cards and Regalia/Champion cards that does not exceed 15 points or 15 cards for the Sideboard.
+
+Unlockable Decks are registered separately from the Main Deck, Material Deck, and Sideboard.
+
+If Unlockable Song cards are registered to the Sideboard, each registered card is worth 3 points.
+
+Draft Rules
+
+Main decks can have a minimum 30-count main deck. Maximum limits on copies of cards are draft format-specific.
+
+Material decks are limited to a deck size of 10 and must contain at least one Level 0 champion.
+
+Your sideboard consists of all cards in your pool.
+
+Pantheon Rules
+
+Main decks must consist of, at minimum, 60 cards of which there can be no more than one copy of each card.
+
+Material decks must consist of 12 cards of which there is at least one Level 0 Champion Card.
+
+Players must each present two Boons face down at the start of the game: one Lesser Boon and one Greater Boon.
+
+There is no sideboard for Pantheon.
+
+PreviousGeneral Rules - Ending the Game
+NextGeneral Rules - Parts of a Card
+
+Last updated 19 days ago

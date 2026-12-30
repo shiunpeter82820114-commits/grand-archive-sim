@@ -1,0 +1,14 @@
+{
+  "name": "grand-archive-sim",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Grand Archive TCG Online Simulator with Automatic Effect Resolution and AI Chinese Translation",
+  "scripts": {
+    "dev": "concurrently \"npm --prefix server run dev\" \"npm --prefix client run dev\"",
+    "build": "npm --prefix server run build && npm --prefix client run build",
+    "start": "npm --prefix server run start"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.0"
+  }
+}

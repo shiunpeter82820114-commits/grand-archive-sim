@@ -1,0 +1,1088 @@
+{
+  "source": "Grand Archive Comprehensive Rules 詞彙表（Keywords and Abilities）",
+  "sourceUrl": "https://rules.gatcg.com/",
+  "intro": "Grand Archive 的關鍵字。中文說明依官方綜合規則（2026 年 10 月 16 日更新版）的詞彙表整理，英文原文是規則條文。Grand Archive 沒有中文版，關鍵字名稱維持英文。",
+  "groups": [
+    {
+      "id": "trigger",
+      "name": "觸發條件"
+    },
+    {
+      "id": "restrict",
+      "name": "限制與加成"
+    },
+    {
+      "id": "champ",
+      "name": "勇者與血脈"
+    },
+    {
+      "id": "cost",
+      "name": "費用與使用"
+    },
+    {
+      "id": "spell",
+      "name": "法術"
+    },
+    {
+      "id": "combat",
+      "name": "攻擊"
+    },
+    {
+      "id": "defense",
+      "name": "防禦與目標"
+    },
+    {
+      "id": "object",
+      "name": "物件"
+    }
+  ],
+  "keywords": [
+    {
+      "name": "On Enter",
+      "en": "On Enter",
+      "group": "trigger",
+      "kind": "關鍵字",
+      "rule": "Glossary",
+      "summary": "這個物件進場時觸發。",
+      "points": [
+        "勇者升級時，新疊上去的勇者卡也會觸發（不算新物件）。"
+      ],
+      "enText": "On Enter is a triggered ability condition of objects that means “When this enters the field.”",
+      "match": {
+        "re": "\\bOn\\ Enter\\b",
+        "flags": ""
+      },
+      "search": "On Enter",
+      "intro": "DEMO22"
+    },
+    {
+      "name": "On Attack",
+      "en": "On Attack",
+      "group": "trigger",
+      "kind": "關鍵字",
+      "rule": "Glossary",
+      "summary": "單位攻擊時、意圖區的牌被用在攻擊中，或武器被揮動時觸發。",
+      "points": [],
+      "enText": "On Attack is a triggered ability condition.",
+      "match": {
+        "re": "\\bOn\\ Attack\\b",
+        "flags": ""
+      },
+      "search": "On Attack",
+      "intro": "DOA Alter"
+    },
+    {
+      "name": "On Hit",
+      "en": "On Hit",
+      "group": "trigger",
+      "kind": "關鍵字",
+      "rule": "Glossary",
+      "summary": "單位對可被攻擊的物件造成戰鬥傷害時觸發。",
+      "points": [],
+      "enText": "On Hit is a triggered ability condition.",
+      "match": {
+        "re": "\\bOn\\ Hit\\b",
+        "flags": ""
+      },
+      "search": "On Hit",
+      "intro": "DOA Alter"
+    },
+    {
+      "name": "On Kill",
+      "en": "On Kill",
+      "group": "trigger",
+      "kind": "關鍵字",
+      "rule": "Glossary",
+      "summary": "被攻擊的單位因這次攻擊死亡時觸發。",
+      "points": [],
+      "enText": "On Kill is a triggered ability condition when attacked units are killed by an attack.",
+      "match": {
+        "re": "\\bOn\\ Kill\\b",
+        "flags": ""
+      },
+      "search": "On Kill",
+      "intro": "DOA Alter"
+    },
+    {
+      "name": "On Death",
+      "en": "On Death",
+      "group": "trigger",
+      "kind": "關鍵字",
+      "rule": "Glossary",
+      "summary": "這個單位死亡（直接進墳墓場）時觸發。",
+      "points": [
+        "只有單位會「死亡」；其他物件只算被摧毀。"
+      ],
+      "enText": "On Death is a triggered ability condition that means “When this dies.”",
+      "match": {
+        "re": "\\bOn\\ Death\\b",
+        "flags": ""
+      },
+      "search": "On Death",
+      "intro": "DOA Alter"
+    },
+    {
+      "name": "On Leave",
+      "en": "On Leave",
+      "group": "trigger",
+      "kind": "關鍵字",
+      "rule": "Glossary",
+      "summary": "這個物件離開場上時觸發。",
+      "points": [],
+      "enText": "On Leave is a triggered ability condition that means “When this leaves the field.”",
+      "match": {
+        "re": "\\bOn\\ Leave\\b",
+        "flags": ""
+      },
+      "search": "On Leave",
+      "intro": "DOA Alter"
+    },
+    {
+      "name": "On Banish",
+      "en": "On Banish",
+      "group": "trigger",
+      "kind": "關鍵字",
+      "rule": "Glossary",
+      "summary": "這個物件被放逐時觸發。",
+      "points": [],
+      "enText": "On Banish is a triggered ability condition that means \"When this is banished.\"",
+      "match": {
+        "re": "\\bOn\\ Banish\\b",
+        "flags": ""
+      },
+      "search": "On Banish",
+      "intro": "ALCSD"
+    },
+    {
+      "name": "On Charge N",
+      "en": "On Charge N",
+      "group": "trigger",
+      "kind": "關鍵字",
+      "rule": "Glossary",
+      "summary": "這個物件第一次有 N 個充能指示物時觸發（只觸發一次）。",
+      "points": [],
+      "enText": "On Charge is a triggered ability condition which means \"The first time this object has N charge counters on it.\"",
+      "match": {
+        "re": "\\bOn\\ Charge\\b",
+        "flags": ""
+      },
+      "search": "On Charge",
+      "intro": "DTR"
+    },
+    {
+      "name": "On Foster",
+      "en": "On Foster",
+      "group": "trigger",
+      "kind": "關鍵字",
+      "rule": "Glossary",
+      "summary": "這個單位成為「培育」狀態時觸發。",
+      "points": [],
+      "enText": "On Foster is a triggered ability condition which means “Whenever this unit becomes fostered.”",
+      "match": {
+        "re": "\\bOn\\ Foster\\b",
+        "flags": ""
+      },
+      "search": "On Foster",
+      "intro": "ALC"
+    },
+    {
+      "name": "Class Bonus",
+      "en": "Class Bonus",
+      "group": "restrict",
+      "kind": "關鍵字",
+      "rule": "Glossary",
+      "summary": "你的勇者職業和這張牌的職業相符時，得到額外效果或替代效果。",
+      "points": [],
+      "enText": "Class Bonus is a restriction ability that defines a bonus effect or replacement effect for a card that is enabled if and only if a player’s champion’s class matches the class of the card or object.",
+      "match": {
+        "re": "\\bClass\\ Bonus\\b",
+        "flags": ""
+      },
+      "search": "Class Bonus",
+      "intro": "DOAp"
+    },
+    {
+      "name": "Champion Bonus",
+      "en": "Champion Bonus",
+      "group": "restrict",
+      "kind": "關鍵字",
+      "rule": "Glossary",
+      "summary": "你的勇者血脈名稱和指定名稱相符時，得到額外效果或替代效果。",
+      "points": [],
+      "enText": "Champion bonuses are restriction abilities that define a bonus effect or replacement effect for a card that is enabled if and only if the player’s champion’s lineage name matches the specified champion name of the restriction ability.",
+      "match": {
+        "re": "\\bChampion\\ Bonus\\b",
+        "flags": ""
+      },
+      "search": "Champion Bonus"
+    },
+    {
+      "name": "Element Bonus",
+      "en": "Element Bonus",
+      "group": "restrict",
+      "kind": "關鍵字",
+      "rule": "Glossary",
+      "summary": "你的勇者屬性和這張牌的屬性相符時，得到額外效果。",
+      "points": [],
+      "enText": "Element Bonus is a restriction ability that defines a bonus effect or replacement effect for a card that is enabled if and only if the player’s champion’s element(s) matches the element of the card or object.",
+      "match": {
+        "re": "\\bElement\\ Bonus\\b",
+        "flags": ""
+      },
+      "search": "Element Bonus",
+      "intro": "DOA Alter"
+    },
+    {
+      "name": "Class Locked",
+      "en": "Class Locked",
+      "group": "restrict",
+      "kind": "關鍵字",
+      "rule": "Glossary",
+      "summary": "你的勇者職業和這張牌的職業不相符時，不能使用這張牌。",
+      "points": [],
+      "enText": "Class Locked is a restriction ability that disallows the player from playing that card unless that player’s champion’s class matches the class of the card.",
+      "match": {
+        "re": "\\bClass\\ Locked\\b",
+        "flags": ""
+      },
+      "search": "Class Locked",
+      "intro": "RDOP"
+    },
+    {
+      "name": "Level Locked N",
+      "en": "Level Locked N",
+      "group": "restrict",
+      "kind": "關鍵字",
+      "rule": "Glossary",
+      "summary": "你的勇者基本（卡上印的）等級沒有到 N 時，不能使用這張牌。",
+      "points": [],
+      "enText": "Level Locked is a restriction ability that disallows the player from playing that card unless that player’s champion's base (written) level is at least N or higher.",
+      "match": {
+        "re": "\\bLevel\\ Locked\\b",
+        "flags": ""
+      },
+      "search": "Level Locked",
+      "intro": "RDOP"
+    },
+    {
+      "name": "Level Restriction",
+      "en": "Level Restriction",
+      "group": "restrict",
+      "kind": "關鍵字",
+      "rule": "Glossary",
+      "summary": "標示「Level N+」的效果，只有你的勇者等級至少 N 時才生效。",
+      "points": [],
+      "enText": "Level Restrictions (formatted as bubbles with Level N+) are restriction abilities that check if a player’s champion is at least level N.",
+      "match": {
+        "re": "\\bLevel\\ Restriction\\b",
+        "flags": ""
+      },
+      "search": "Level Restriction"
+    },
+    {
+      "name": "Memory N+",
+      "en": "Memory N+",
+      "group": "restrict",
+      "kind": "關鍵字",
+      "rule": "Glossary",
+      "summary": "你的記憶區有 N 張或更多牌時，得到額外效果。",
+      "points": [],
+      "enText": "Memory N+ is a restriction ability that defines a bonus effect or replacement effect for a card that is enabled if and only if the player has N or more cards in their memory zone.",
+      "match": {
+        "re": "\\bMemory\\b",
+        "flags": ""
+      },
+      "search": "Memory",
+      "intro": "DOA Alter"
+    },
+    {
+      "name": "Divine Relic",
+      "en": "Divine Relic",
+      "group": "restrict",
+      "kind": "關鍵字",
+      "rule": "Glossary",
+      "summary": "素材牌組裡只能有一張有這個關鍵字的牌。",
+      "points": [],
+      "enText": "Divine Relic is a static ability which means “You can only have one card with this keyword in your material deck.”",
+      "match": {
+        "re": "\\bDivine\\ Relic\\b",
+        "flags": ""
+      },
+      "search": "Divine Relic",
+      "intro": "DOA Alter"
+    },
+    {
+      "name": "Lineage",
+      "en": "Lineage",
+      "group": "restrict",
+      "kind": "關鍵字",
+      "rule": "Glossary",
+      "summary": "升級限制：這個勇者只能從指定名字的前一級勇者升級而來。",
+      "points": [],
+      "enText": "Lineage is a static restriction ability for leveling up a champion which means “[CARDNAME] must be leveled from a previous level ‘X’ champion” where X is the character name of the previous champion.",
+      "match": {
+        "re": "\\bLineage\\b",
+        "flags": ""
+      },
+      "search": "Lineage",
+      "intro": "DOAp"
+    },
+    {
+      "name": "Inherited Effect",
+      "en": "Inherited Effect",
+      "group": "champ",
+      "kind": "關鍵字",
+      "rule": "Glossary",
+      "summary": "只要這張勇者卡在你的勇者血脈裡，你的勇者就有這個能力。",
+      "points": [],
+      "enText": "An Inherited Effect is a static ability applied to champion cards which means “Your champion has this ability as long as this card is part of its lineage.”",
+      "match": {
+        "re": "\\bInherited\\ Effect\\b",
+        "flags": ""
+      },
+      "search": "Inherited Effect",
+      "intro": "DOA Alter"
+    },
+    {
+      "name": "Lineage Release",
+      "en": "Lineage Release",
+      "group": "champ",
+      "kind": "關鍵字",
+      "rule": "Glossary",
+      "summary": "從你勇者的內部血脈放逐這張卡來啟動的能力。",
+      "points": [],
+      "enText": "Lineage Release is an activated ability that says “Activate this ability by banishing this card from your champion’s inner lineage.”",
+      "match": {
+        "re": "\\bLineage\\ Release\\b",
+        "flags": ""
+      },
+      "search": "Lineage Release",
+      "intro": "FTC"
+    },
+    {
+      "name": "Efficiency",
+      "en": "Efficiency",
+      "group": "cost",
+      "kind": "關鍵字",
+      "rule": "Glossary",
+      "summary": "這張牌的費用減少等於你勇者等級的數量。",
+      "points": [],
+      "enText": "Efficiency is a cost-modifying static ability for a card or ability which means “This card costs LV less to activate” (LV refers to your champion’s level).",
+      "match": {
+        "re": "\\bEfficiency\\b",
+        "flags": ""
+      },
+      "search": "Efficiency",
+      "intro": "DOA Alter"
+    },
+    {
+      "name": "Floating Memory",
+      "en": "Floating Memory",
+      "group": "cost",
+      "kind": "關鍵字",
+      "rule": "Glossary",
+      "summary": "支付記憶費用時，可以從墳墓場放逐這張牌來代替其中 1 點。",
+      "points": [],
+      "enText": "Floating Memory is a static ability which means “While paying for a memory cost, you may banish this card from your graveyard to pay for 1 of that cost.”",
+      "match": {
+        "re": "\\bFloating\\ Memory\\b",
+        "flags": ""
+      },
+      "search": "Floating Memory",
+      "intro": "DOA Alter"
+    },
+    {
+      "name": "Reservable",
+      "en": "Reservable",
+      "group": "cost",
+      "kind": "關鍵字",
+      "rule": "Glossary",
+      "summary": "支付儲備費用時，可以讓這個物件休息來代替其中 1 點。",
+      "points": [],
+      "enText": "Reservable is a static ability of objects which means “While paying for a reserve cost, you may rest this object to pay for 1 of that cost.”",
+      "match": {
+        "re": "\\bReservable\\b",
+        "flags": ""
+      },
+      "search": "Reservable",
+      "intro": "FTC"
+    },
+    {
+      "name": "Kindle N",
+      "en": "Kindle N",
+      "group": "cost",
+      "kind": "關鍵字",
+      "rule": "Glossary",
+      "summary": "使用這張牌時，可以從墳墓場放逐至多 N 張火屬性牌，每張代替 1 點儲備費用。",
+      "points": [],
+      "enText": "Kindle is a static ability which means \"You may banish up to N fire element cards fromyour graveyard as you activate this card. Each one pays for 1 reserve of this card's cost.\"",
+      "match": {
+        "re": "\\bKindle\\b",
+        "flags": ""
+      },
+      "search": "Kindle",
+      "intro": "HVN"
+    },
+    {
+      "name": "Brew",
+      "en": "Brew",
+      "group": "cost",
+      "kind": "關鍵字",
+      "rule": "Glossary",
+      "summary": "可以犧牲列出的物件（通常是「採集」得到的素材）來代替支付這張牌的費用。",
+      "points": [],
+      "enText": "Brew is a static ability that allows cards to be activated using an alternative cost involving sacrificing ingredients (typically summoned by gathering). The Brew keyword will list the objects needed for the alternative cost.",
+      "match": {
+        "re": "\\bBrew\\b",
+        "flags": ""
+      },
+      "search": "Brew",
+      "intro": "ALC"
+    },
+    {
+      "name": "Ephemerate",
+      "en": "Ephemerate",
+      "group": "cost",
+      "kind": "關鍵字",
+      "rule": "Glossary",
+      "summary": "可以支付 Ephemerate 費用，從墳墓場使用這張牌。",
+      "points": [],
+      "enText": "Ephemerate is a static ability which means \"You may activate this card from the graveyard by paying its ephemerate cost.\"",
+      "match": {
+        "re": "\\bEphemerate\\b",
+        "flags": ""
+      },
+      "search": "Ephemerate",
+      "intro": "DTR"
+    },
+    {
+      "name": "Prepare N",
+      "en": "Prepare N",
+      "group": "cost",
+      "kind": "關鍵字",
+      "rule": "Glossary",
+      "summary": "使用時可以額外從你的勇者移除 N 個準備指示物；有的話這張牌成為「已準備」，得到額外效果。",
+      "points": [],
+      "enText": "Prepare is an optional cost-modifying static ability of some cards which means, “As an additional cost to activate [CARDNAME], you may remove N Preparation counters from your champion. If you do, [CARDNAME] becomes prepared as it’s activated.”",
+      "match": {
+        "re": "\\bPrepare\\b",
+        "flags": ""
+      },
+      "search": "Prepare",
+      "intro": "DOA Alter"
+    },
+    {
+      "name": "Aenean Progression",
+      "en": "Aenean Progression",
+      "group": "cost",
+      "kind": "關鍵字",
+      "rule": "Glossary",
+      "summary": "這場遊戲你每結算過一張有這個關鍵字的牌，這張牌的使用費用就多 2。",
+      "points": [],
+      "enText": "Aenean Progression is a static ability of cards that says \"this card costs 2 more to activate for each time you've resolved a card with Aenean Progression this game.\"",
+      "match": {
+        "re": "\\bAenean\\ Progression\\b",
+        "flags": ""
+      },
+      "search": "Aenean Progression",
+      "intro": "PRD"
+    },
+    {
+      "name": "Fast Activation",
+      "en": "Fast Activation",
+      "group": "cost",
+      "kind": "關鍵字",
+      "rule": "Glossary",
+      "summary": "可以用快速的時機使用這張牌。",
+      "points": [],
+      "enText": "Fast Activation is a static ability which means “You may activate this card at fast speed.”",
+      "match": {
+        "re": "\\bFast\\ Activation\\b",
+        "flags": ""
+      },
+      "search": "Fast Activation",
+      "intro": "FTC"
+    },
+    {
+      "name": "Interdiction",
+      "en": "Interdiction",
+      "group": "cost",
+      "kind": "關鍵字",
+      "rule": "Glossary",
+      "summary": "這張牌的使用在效果堆疊上時，所有玩家都不能有行動機會（無法回應）。",
+      "points": [],
+      "enText": "Interdiction is a static ability of cards which means, \"As long as this card's activation is on the effects stack, players can't have opportunity.\"",
+      "match": {
+        "re": "\\bInterdiction\\b",
+        "flags": ""
+      },
+      "search": "Interdiction",
+      "intro": "PTM"
+    },
+    {
+      "name": "Empower N",
+      "en": "Empower N",
+      "group": "spell",
+      "kind": "關鍵字",
+      "rule": "Glossary",
+      "summary": "你這回合下一張使用的法術（Spell）牌，使用和結算時視為你的勇者等級 +N。",
+      "points": [],
+      "enText": "Empower is a static ability which means \"The next Spell card you activate this turn activates and resolves as if your champion got +N level(s).\"",
+      "match": {
+        "re": "\\bEmpower\\b",
+        "flags": ""
+      },
+      "search": "Empower",
+      "intro": "AMB"
+    },
+    {
+      "name": "Elysian Aura",
+      "en": "Elysian Aura",
+      "group": "spell",
+      "kind": "關鍵字",
+      "rule": "Glossary",
+      "summary": "只要你控制至少一個有這個能力的物件，你的 Aenean 法術牌使用和結算時視為勇者等級 +2。",
+      "points": [
+        "多個 Elysian Aura 不會疊加。"
+      ],
+      "enText": "Elysian Aura is a static ability which means \"As long as you control at least one object with this ability, Aenean Spell cards you own activate and resolve as if your champion has +2 level.\"",
+      "match": {
+        "re": "\\bElysian\\ Aura\\b",
+        "flags": ""
+      },
+      "search": "Elysian Aura",
+      "intro": "PRD"
+    },
+    {
+      "name": "Imbue",
+      "en": "Imbue",
+      "group": "spell",
+      "kind": "關鍵字",
+      "rule": "Glossary",
+      "summary": "使用時可以把展示的牌全部儲備；其中有至少 N 張符合條件的話，這張牌成為「已灌注」，得到額外效果。",
+      "points": [],
+      "enText": "Imbue is an static ability which means, “You may reserve all cards revealed as you activate this card. If at least N of them are <cards matching the defined characteristic>, this card becomes imbued.\"",
+      "match": {
+        "re": "\\bImbue\\b",
+        "flags": ""
+      },
+      "search": "Imbue",
+      "intro": "MRC"
+    },
+    {
+      "name": "Glimpse",
+      "en": "Glimpse",
+      "group": "spell",
+      "kind": "關鍵字動作",
+      "rule": "卡面提示文字",
+      "summary": "看你牌組頂的 N 張牌，再以任意順序放回牌組頂或牌組底。",
+      "points": [
+        "常見寫法是「Glimpse N」；窺視到的牌可以和 Starcalling、Aethercalling 搭配。",
+        "卡面上的「To glimpse」提示文字就是它的完整說明。"
+      ],
+      "enText": "To glimpse, look at that many cards from the top of your deck. Put those cards back on the top or on the bottom of your deck in any order.",
+      "match": {
+        "re": "\\bGlimpse\\b",
+        "flags": ""
+      },
+      "search": "Glimpse",
+      "intro": "DOA Alter"
+    },
+    {
+      "name": "Starcalling",
+      "en": "Starcalling",
+      "group": "spell",
+      "kind": "關鍵字",
+      "rule": "Glossary",
+      "summary": "窺視（Glimpse）時看到這張牌，可以支付這個費用使用它，其他看到的牌以任意順序放到牌組底。",
+      "points": [],
+      "enText": "Starcalling is a static ability of cards which means “As you’re looking at this card while glimpsing, you may activate it by paying this cost. If you do, put all other cards you’re looking at on the bottom of your deck in any order.”",
+      "match": {
+        "re": "\\bStarcalling\\b",
+        "flags": ""
+      },
+      "search": "Starcalling",
+      "intro": "ALC"
+    },
+    {
+      "name": "Aethercalling",
+      "en": "Aethercalling",
+      "group": "spell",
+      "kind": "關鍵字",
+      "rule": "Glossary",
+      "summary": "窺視（Glimpse）時看到這張牌，可以把它裝填到你控制的 Aetherwing 武器裡。",
+      "points": [],
+      "enText": "Aethercalling is a static ability of cards which means \"As you’re looking at this card while glimpsing, you may load it into an Aetherwing weapon you control.\"",
+      "match": {
+        "re": "\\bAethercalling\\b",
+        "flags": ""
+      },
+      "search": "Aethercalling",
+      "intro": "DTRSD"
+    },
+    {
+      "name": "Cascade",
+      "en": "Cascade",
+      "group": "spell",
+      "kind": "關鍵字",
+      "rule": "Glossary",
+      "summary": "模式型能力：依這個能力觸發或啟動的次數，選擇對應的效果。",
+      "points": [],
+      "enText": "Cascade is a keyword for modal abilities that selects a corresponding effect to place onto the effect stack depending on the number of times the ability has been either triggered or activated for triggered abilities and activated abilities, respectively.",
+      "match": {
+        "re": "\\bCascade\\b",
+        "flags": ""
+      },
+      "search": "Cascade",
+      "intro": "PRD"
+    },
+    {
+      "name": "Cleave",
+      "en": "Cleave",
+      "group": "combat",
+      "kind": "關鍵字",
+      "rule": "Glossary",
+      "summary": "攻擊一位選定玩家控制的所有可被攻擊物件；這次攻擊不能被攔截。",
+      "points": [],
+      "enText": "Cleave is a static ability of attacks, weapons, and units which means \"Attack all attackable objects a chosen player controls. This attack can't be intercepted.\"",
+      "match": {
+        "re": "\\bCleave\\b",
+        "flags": ""
+      },
+      "search": "Cleave",
+      "intro": "DOA Alter"
+    },
+    {
+      "name": "Multistrike N",
+      "en": "Multistrike N",
+      "group": "combat",
+      "kind": "關鍵字",
+      "rule": "Glossary",
+      "summary": "宣告攻擊時，可以額外選擇至多 N 個攻擊目標。",
+      "points": [],
+      "enText": "Multistrike N is a static keyword ability that means \"As an attack is declared, select up to N additional attack targets for the attack.\"",
+      "match": {
+        "re": "\\bMultistrike\\b",
+        "flags": ""
+      },
+      "search": "Multistrike",
+      "intro": "PRD"
+    },
+    {
+      "name": "Critical N",
+      "en": "Critical N",
+      "group": "combat",
+      "kind": "關鍵字",
+      "rule": "Glossary",
+      "summary": "這次攻擊將造成戰鬥傷害時，改為造成兩倍傷害，除非一位對手棄 N 張牌。",
+      "points": [],
+      "enText": "Critical N is a static ability which means “If this would deal combat damage, instead double that damage unless an opponent discards N cards.”",
+      "match": {
+        "re": "\\bCritical\\b",
+        "flags": ""
+      },
+      "search": "Critical",
+      "intro": "DOA Alter"
+    },
+    {
+      "name": "Ranged N",
+      "en": "Ranged N",
+      "group": "combat",
+      "kind": "關鍵字",
+      "rule": "Glossary",
+      "summary": "這個單位在「遠距」（distant）狀態時，它的攻擊力量 +N。",
+      "points": [],
+      "enText": "Ranged N is a static ability for units which means “As long as this unit is distant, its attacks get +N power.”",
+      "match": {
+        "re": "\\bRanged\\b",
+        "flags": ""
+      },
+      "search": "Ranged",
+      "intro": "ALC"
+    },
+    {
+      "name": "Retort N",
+      "en": "Retort N",
+      "group": "combat",
+      "kind": "關鍵字",
+      "rule": "Glossary",
+      "summary": "這個盟友反擊時，力量 +N。",
+      "points": [],
+      "enText": "Retort is a static ability which means \"As long as this ally is retaliating, it gets +N power.\"",
+      "match": {
+        "re": "\\bRetort\\b",
+        "flags": ""
+      },
+      "search": "Retort",
+      "intro": "AMB"
+    },
+    {
+      "name": "Commanded Will N",
+      "en": "Commanded Will N",
+      "group": "combat",
+      "kind": "關鍵字",
+      "rule": "Glossary",
+      "summary": "這個單位使用 Command 攻擊卡攻擊時，力量 +N。",
+      "points": [],
+      "enText": "Commanded Will is a static ability of Chessman units which means \"As long as this unit is attacking using a Command card, it gets +N power.\"",
+      "match": {
+        "re": "\\bCommanded\\ Will\\b",
+        "flags": ""
+      },
+      "search": "Commanded Will",
+      "intro": "DTR"
+    },
+    {
+      "name": "Command",
+      "en": "Command",
+      "group": "combat",
+      "kind": "關鍵字",
+      "rule": "Glossary",
+      "summary": "Command 攻擊卡：由你控制的一個盟友執行這次攻擊（改為讓盟友休息作為額外費用）。",
+      "points": [],
+      "enText": "Command is a static ability on Command Attacks which means \"An ally you control performs this attack.\"",
+      "match": {
+        "re": "\\bCommand\\b",
+        "flags": ""
+      },
+      "search": "Command",
+      "intro": "MRC Alter"
+    },
+    {
+      "name": "Unblockable",
+      "en": "Unblockable",
+      "group": "combat",
+      "kind": "關鍵字",
+      "rule": "Glossary",
+      "summary": "這個單位的攻擊不能被攔截，也無視 Taunt。",
+      "points": [],
+      "enText": "Unblockable is a static ability which means \"This unit's attacks can't be intercepted and ignore taunt.\"",
+      "match": {
+        "re": "\\bUnblockable\\b",
+        "flags": ""
+      },
+      "search": "Unblockable",
+      "intro": "MRC"
+    },
+    {
+      "name": "True Sight",
+      "en": "True Sight",
+      "group": "combat",
+      "kind": "關鍵字",
+      "rule": "Glossary",
+      "summary": "可以攻擊有 Stealth 的單位。",
+      "points": [],
+      "enText": "True Sight is a static ability.",
+      "match": {
+        "re": "\\bTrue\\ Sight\\b",
+        "flags": ""
+      },
+      "search": "True Sight",
+      "intro": "DOA Alter"
+    },
+    {
+      "name": "Ambush",
+      "en": "Ambush",
+      "group": "defense",
+      "kind": "關鍵字",
+      "rule": "Glossary",
+      "summary": "你控制的其他單位或領域被攻擊時，這個單位即使不是防禦者也可以反擊。",
+      "points": [],
+      "enText": "Ambush is a static ability of units which means \"This unit may retaliate against attackers while it isn't defending.\"",
+      "match": {
+        "re": "\\bAmbush\\b",
+        "flags": ""
+      },
+      "search": "Ambush",
+      "intro": "ReC-SHD"
+    },
+    {
+      "name": "Steadfast",
+      "en": "Steadfast",
+      "group": "defense",
+      "kind": "關鍵字",
+      "rule": "Glossary",
+      "summary": "這個盟友休息時也能反擊，而且反擊不用讓它休息。",
+      "points": [],
+      "enText": "Steadfast is a static ability which means “This ally can retaliate while rested and doesn’t rest to do so.”",
+      "match": {
+        "re": "\\bSteadfast\\b",
+        "flags": ""
+      },
+      "search": "Steadfast",
+      "intro": "ALC"
+    },
+    {
+      "name": "Intercept",
+      "en": "Intercept",
+      "group": "defense",
+      "kind": "關鍵字",
+      "rule": "Glossary",
+      "summary": "你的勇者被攻擊時，只要這個盟友清醒，可以把攻擊轉向這個盟友。",
+      "points": [],
+      "enText": "Intercept is a triggered ability which means “Whenever your champion is attacked while this ally is awake, you may redirect that attack to this ally.”",
+      "match": {
+        "re": "\\bIntercept\\b",
+        "flags": ""
+      },
+      "search": "Intercept",
+      "intro": "DOA Alter"
+    },
+    {
+      "name": "Taunt",
+      "en": "Taunt",
+      "group": "defense",
+      "kind": "關鍵字",
+      "rule": "Glossary",
+      "summary": "這個單位清醒時，對手宣告攻擊必須優先選它當目標（能選的話）。",
+      "points": [],
+      "enText": "Taunt is a static ability of units which means \"While awake, this must be targeted before other objects you control during your opponents' attack declarations, if able.\"",
+      "match": {
+        "re": "\\bTaunt\\b",
+        "flags": ""
+      },
+      "search": "Taunt",
+      "intro": "FTC"
+    },
+    {
+      "name": "Stealth",
+      "en": "Stealth",
+      "group": "defense",
+      "kind": "關鍵字",
+      "rule": "Glossary",
+      "summary": "不能成為攻擊的目標，除非攻擊方有 True Sight。",
+      "points": [],
+      "enText": "Stealth is a static ability of units which means \"This can't be targeted by attacks unless permitted by True Sight.\"",
+      "match": {
+        "re": "\\bStealth\\b",
+        "flags": ""
+      },
+      "search": "Stealth",
+      "intro": "DOA Alter"
+    },
+    {
+      "name": "Spellshroud",
+      "en": "Spellshroud",
+      "group": "defense",
+      "kind": "關鍵字",
+      "rule": "Glossary",
+      "summary": "不能成為法術（Spell）使用、法術實體化或法術來源觸發能力的目標。",
+      "points": [],
+      "enText": "Spellshroud is a static ability of objects which means “This can’t be targeted by activations of Spells, Spell materializations, or triggered abilities from Spell source”",
+      "match": {
+        "re": "\\bSpellshroud\\b",
+        "flags": ""
+      },
+      "search": "Spellshroud",
+      "intro": "FTC"
+    },
+    {
+      "name": "Omnishroud",
+      "en": "Omnishroud",
+      "group": "defense",
+      "kind": "關鍵字",
+      "rule": "Glossary",
+      "summary": "不能成為任何使用、實體化或觸發能力的目標。",
+      "points": [],
+      "enText": "Omnishroud is a static ability of objects which means “This can’t be targeted by activations, materializations, or triggered abilities.”",
+      "match": {
+        "re": "\\bOmnishroud\\b",
+        "flags": ""
+      },
+      "search": "Omnishroud",
+      "intro": "DTR 1st"
+    },
+    {
+      "name": "Immortality",
+      "en": "Immortality",
+      "group": "defense",
+      "kind": "關鍵字",
+      "rule": "Glossary",
+      "summary": "這個物件不能從場上進墳墓場：生命 0 以下不會死，也不會被摧毀或犧牲。",
+      "points": [],
+      "enText": "Immortality is a static ability which means “This object can’t be sent from the field to the graveyard.”",
+      "match": {
+        "re": "\\bImmortality\\b",
+        "flags": ""
+      },
+      "search": "Immortality",
+      "intro": "ReC-HVF"
+    },
+    {
+      "name": "Bulwark",
+      "en": "Bulwark",
+      "group": "defense",
+      "kind": "關鍵字",
+      "rule": "Glossary",
+      "summary": "這個物件進場時帶一個 bulwark 指示物。",
+      "points": [],
+      "enText": "Bulwark is a static ability of objects, which means \"This object enters the field with a bulwark counter.\"",
+      "match": {
+        "re": "\\bBulwark\\b",
+        "flags": ""
+      },
+      "search": "Bulwark",
+      "intro": "RDO"
+    },
+    {
+      "name": "Hindered",
+      "en": "Hindered",
+      "group": "object",
+      "kind": "關鍵字",
+      "rule": "Glossary",
+      "summary": "這個物件以休息狀態進場。",
+      "points": [],
+      "enText": "Hindered is a static ability which means, \"This object enters the field rested.\"",
+      "match": {
+        "re": "\\bHindered\\b",
+        "flags": ""
+      },
+      "search": "Hindered",
+      "intro": "PRXY"
+    },
+    {
+      "name": "Vigor",
+      "en": "Vigor",
+      "group": "object",
+      "kind": "關鍵字",
+      "rule": "Glossary",
+      "summary": "你的結束步驟開始時，這個單位甦醒（變回清醒）。",
+      "points": [],
+      "enText": "Vigor is a triggered ability of units which means \"This unit wakes up at the beginning of your end step.\"",
+      "match": {
+        "re": "\\bVigor\\b",
+        "flags": ""
+      },
+      "search": "Vigor",
+      "intro": "DOA Alter"
+    },
+    {
+      "name": "Agility N",
+      "en": "Agility N",
+      "group": "object",
+      "kind": "關鍵字",
+      "rule": "Glossary",
+      "summary": "結束階段開始時，從你的記憶區把 N 張牌拿回手上。",
+      "points": [],
+      "enText": "Agility N is a triggered ability that means \"Return N cards from your memory to your hand at the beginning of the end phase.\"",
+      "match": {
+        "re": "\\bAgility\\b",
+        "flags": ""
+      },
+      "search": "Agility",
+      "intro": "MRC"
+    },
+    {
+      "name": "Foster",
+      "en": "Foster",
+      "group": "object",
+      "kind": "關鍵字",
+      "rule": "Glossary",
+      "summary": "你的回想階段開始時，如果這個盟友從你上個回合結束後沒受過傷害，它成為「培育」狀態。",
+      "points": [],
+      "enText": "Foster is a triggered ability which means “At the beginning of your recollection phase, if this ally hasn't been dealt damage since the end of your previous turn, it becomes fostered.”",
+      "match": {
+        "re": "\\bFoster\\b",
+        "flags": ""
+      },
+      "search": "Foster",
+      "intro": "ALC"
+    },
+    {
+      "name": "Pride N",
+      "en": "Pride N",
+      "group": "object",
+      "kind": "關鍵字",
+      "rule": "Glossary",
+      "summary": "除非你的勇者等級至少 N，否則這個盟友不服從你（不能照你的意思攻擊等）。",
+      "points": [],
+      "enText": "Pride is a static ability, which means “This ally won’t obey you unless your champion is level N or higher.” (Refer to Obedience.)",
+      "match": {
+        "re": "\\bPride\\b",
+        "flags": ""
+      },
+      "search": "Pride",
+      "intro": "DOA Alter"
+    },
+    {
+      "name": "Link",
+      "en": "Link",
+      "group": "object",
+      "kind": "關鍵字",
+      "rule": "Glossary",
+      "summary": "這個物件進場時連結一個目標物件；連結斷開時犧牲這個物件。",
+      "points": [],
+      "enText": "Link is a static ability of objects which means \"This object enters the field linked to a target object. If the link is broken, sacrifice this object.\"",
+      "match": {
+        "re": "\\bLink\\b",
+        "flags": ""
+      },
+      "search": "Link",
+      "intro": "FTC"
+    },
+    {
+      "name": "Link Shield",
+      "en": "Link Shield",
+      "group": "object",
+      "kind": "關鍵字",
+      "rule": "Glossary",
+      "summary": "像 Link 一樣連結；連結斷開時摧毀這個物件，被連結的物件將被犧牲時改為犧牲這個。",
+      "points": [],
+      "enText": "Link Shield is a static ability of objects that inherits the same rules as Link and counts as a Link ability. Link Shield means \"This object enters the field linked to a target object. If the link is broken, destroy this object. If the linked object would be sacrificed, sacrifice this instead. If the linked object would be destroyed or sacrificed, remove all temporary damage from it and destroy this object instead.\"",
+      "match": {
+        "re": "\\bLink\\ Shield\\b",
+        "flags": ""
+      },
+      "search": "Link Shield",
+      "intro": "PRD"
+    },
+    {
+      "name": "Preserve/Preserved",
+      "en": "Preserve/Preserved",
+      "group": "object",
+      "kind": "關鍵字",
+      "rule": "Glossary",
+      "summary": "被摧毀時，以公開、已保存的狀態放進素材牌組；之後實體化的時機可以改為把它拿回手上。",
+      "points": [],
+      "enText": "Preserve on objects is a triggered ability that means, “When [CARDNAME] is destroyed, put it into its owner’s material deck revealed and Preserved. You may return a Preserved card from your material deck to your hand instead of materializing when you would materialize.” Objects with Preserve will have a trigger when they are destroyed which will cause the object’s card to be sent from the graveyard to the material deck “Preserved.”",
+      "match": {
+        "re": "\\bPreserve\\b",
+        "flags": ""
+      },
+      "search": "Preserve",
+      "intro": "DOA Alter"
+    },
+    {
+      "name": "Renewable",
+      "en": "Renewable",
+      "group": "object",
+      "kind": "關鍵字",
+      "rule": "Glossary",
+      "summary": "這張王權將從場上或意圖區被放逐時，改為放回擁有者的素材牌組。",
+      "points": [],
+      "enText": "Renewable is a static ability of Regalia which means “If this card would be banished from the field or an intent, put it into its owner’s material deck instead.”",
+      "match": {
+        "re": "\\bRenewable\\b",
+        "flags": ""
+      },
+      "search": "Renewable",
+      "intro": "ALC"
+    },
+    {
+      "name": "First Boon",
+      "en": "First Boon",
+      "group": "object",
+      "kind": "關鍵字",
+      "rule": "Glossary",
+      "summary": "Pantheon 賽制：遊戲開始時、精靈勇者進場前就賜予這個恩賜。",
+      "points": [],
+      "enText": "First Boon is a static ability of Boons which means \"Bestow this boon at the beginning of the game, before Spirits enter.\"",
+      "match": {
+        "re": "\\bFirst\\ Boon\\b",
+        "flags": ""
+      },
+      "search": "First Boon",
+      "intro": "RDOPD"
+    }
+  ]
+}
