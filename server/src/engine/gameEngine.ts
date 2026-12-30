@@ -1,3 +1,6 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { v4 as uuid } from 'uuid';
 import type {
   CardData,
@@ -16,7 +19,42 @@ import {
   hasKeyword,
   resolveAutomaticEffect,
   resolveEffectClause,
+  type EffectContext,
 } from './effectRegistry.js';
+import { translator } from '../services/translator.js';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const DATA_DIR = path.resolve(__dirname, '../../data');
+interface TransformBackFace {
+  slug: string;
+  name: string;
+  types: string[];
+  subtypes: string[];
+  classes: string[];
+  elements: string[];
+  power: number | null;
+  life: number | null;
+  level: number | null;
+  durability: number | null;
+  effect: string | null;
+  effectZh: string | null;
+  imageUrl: string;
+}
+let cachedTransformMap: Record<string, TransformBackFace> | null = null;
+function getTransformBackFace(slug: string): TransformBackFace | null {
+  if (!cachedTransformMap) {
+    cachedTransformMap = {};
+    try {
+      const p = path.join(DATA_DIR, 'transform-cards.json');
+      if (fs.existsSync(p)) {
+        cachedTransformMap = JSON.parse(fs.readFileSync(p, 'utf8')) as Record<string, TransformBackFace>;
+      }
+    } catch {
+      cachedTransformMap = {};
+    }
+  }
+  return cachedTransformMap[slug] ?? null;
+}
 
 function shuffle<T>(arr: T[]): T[] {
   const copy = [...arr];
@@ -307,7 +345,8 @@ export class GameEngine {
     slug: string,
     sourceName: string,
     prompt: string,
-    options: Array<{ id: string; label: string }>
+    options: Array<{ id: string; label: string }>,
+    payload?: Record<string, unknown>
   ): void {
     const player = state.players[playerId];
     if (!player) return;
@@ -317,7 +356,108 @@ export class GameEngine {
       sourceName,
       prompt,
       options,
+      payload,
     };
+  }
+
+  static makeEffectContext(
+    state: GameState,
+    source: CardInstance | undefined,
+    stackItem: StackItem,
+    controllerId: string
+  ): EffectContext {
+    return {
+      state,
+      source,
+      stackItem,
+      controllerId,
+      drawCards: (pid, cnt) => this.drawCards(state, pid, cnt),
+      drawIntoMemory: (pid, cnt) => this.drawIntoMemory(state, pid, cnt),
+      dealDamage: (tid, amt, src) => this.dealDamage(state, tid, amt, src),
+      buffUnit: (tid, p, l) => this.buffUnit(state, tid, p, l),
+      healUnit: (tid, amt) => this.healUnit(state, tid, amt),
+      addPreventDamage: (tid, amt) => this.addPreventDamage(state, tid, amt),
+      grantMaterialize: (pid, cnt) => this.grantMaterialize(state, pid, cnt),
+      openDeckView: (pid, cnt, m, s, d) => this.openDeckView(state, pid, cnt, m, s, d),
+      openCardSelect: (pid, slug, sn, cards, minS, maxS) =>
+        this.openCardSelect(state, pid, slug, sn, cards, minS, maxS),
+      openChoice: (pid, slug, sn, pr, opts, pl) =>
+        this.openChoice(state, pid, slug, sn, pr, opts, pl),
+      banishFromMemory: (pid, idxs) => this.banishFromMemory(state, pid, idxs),
+      levelUpChampion: (pid) => this.levelUpChampion(state, pid),
+      transformCard: (tid, wakeUp) => this.transformCard(state, tid, wakeUp),
+      restUnit: (tid, r) => this.restUnit(state, tid, r),
+      destroyOrBanish: (tid, z) => this.moveUnitToZone(state, tid, z),
+      addLog: (en, zh, pid) => this.addLog(state, en, zh, pid),
+    };
+  }
+
+  static transformCard(state: GameState, targetInstanceId: string, wakeUp = false): boolean {
+    const found = this.findCardAnywhere(state, targetInstanceId);
+    if (!found || found.zone !== 'field') return false;
+    const card = found.card;
+    const back = getTransformBackFace(card.slug);
+    if (!back) {
+      this.addLog(
+        state,
+        `${card.name} transformed (no back-face data found).`,
+        `${card.nameZh} 已觸發轉化。`,
+        found.player.id
+      );
+      return false;
+    }
+    const oldName = card.nameZh || card.name;
+    card.slug = back.slug;
+    card.name = back.name;
+    card.nameZh = back.name;
+    card.types = [...back.types];
+    card.subtypes = [...back.subtypes];
+    card.classes = [...back.classes];
+    card.elements = [...back.elements];
+    card.power = back.power;
+    card.life = back.life;
+    card.level = back.level;
+    card.durability = back.durability;
+    card.effect = back.effect;
+    card.effectZh =
+      back.effectZh && back.effectZh !== back.effect
+        ? back.effectZh
+        : translator.ruleTranslate({
+            uuid: card.instanceId,
+            slug: back.slug,
+            name: back.name,
+            types: back.types,
+            subtypes: back.subtypes,
+            classes: back.classes,
+            elements: back.elements,
+            costMemory: null,
+            costReserve: null,
+            power: back.power,
+            life: back.life,
+            level: back.level,
+            durability: back.durability,
+            speed: false,
+            effect: back.effect,
+            effectRaw: back.effect,
+            flavor: null,
+            imageUrl: back.imageUrl,
+            editions: [],
+            setPrefix: '',
+            rarity: 0,
+            legality: null,
+            scripted: true,
+          }).effectZh;
+    if (back.imageUrl) card.imageUrl = back.imageUrl;
+    if (wakeUp) card.rested = false;
+
+    this.addLog(
+      state,
+      `${oldName} transformed into ${card.name}!`,
+      `${oldName} 轉化翻面為 ${card.nameZh}！`,
+      found.player.id
+    );
+    this.checkStateBasedActions(state);
+    return true;
   }
 
   static resolveChoice(
@@ -329,9 +469,70 @@ export class GameEngine {
     if (!player || !player.pendingChoice) {
       return { ok: false, error: '目前沒有待選擇的效果。' };
     }
-    const { slug, sourceName } = player.pendingChoice;
+    const { slug, sourceName, payload } = player.pendingChoice;
     player.pendingChoice = null;
     const champ = player.field.find((c) => c.instanceId === player.championInstanceId);
+
+    if (slug === 'dungeon-guide') {
+      if (optionId === 'yes' && player.memory.length >= 2) {
+        const idx1 = Math.floor(Math.random() * player.memory.length);
+        let idx2 = Math.floor(Math.random() * (player.memory.length - 1));
+        if (idx2 >= idx1) idx2++;
+        const banished = this.banishFromMemory(state, playerId, [idx1, idx2]);
+        const banishedNames = banished.map((c) => c.nameZh || c.name);
+        const leveled = this.levelUpChampion(state, playerId);
+        if (!leveled) {
+          this.addLog(
+            state,
+            `Dungeon Guide banished 2 cards (${banishedNames.join(', ')}), but no compatible next-level Champion was found.`,
+            `Dungeon Guide 從記憶區隨機放逐了 2 張牌（${banishedNames.join('、')}），但物質牌組沒有下一階勇者可升級。`,
+            playerId
+          );
+        }
+      } else {
+        this.addLog(
+          state,
+          `Dungeon Guide: chose not to banish/level up.`,
+          `Dungeon Guide：選擇不放逐記憶區卡牌，不進行勇者升級。`,
+          playerId
+        );
+      }
+      return { ok: true };
+    }
+
+    if (slug === 'you-may-clause') {
+      if (optionId === 'yes' && payload?.clause) {
+        const srcId = typeof payload.sourceInstanceId === 'string' ? payload.sourceInstanceId : undefined;
+        const srcCard = srcId ? this.findCardAnywhere(state, srcId)?.card : undefined;
+        const targetIds = Array.isArray(payload.targetIds) ? (payload.targetIds as string[]) : [];
+        const syntheticItem: StackItem = {
+          id: uuid(),
+          sourceInstanceId: srcId,
+          slug: srcCard?.slug ?? slug,
+          name: sourceName,
+          nameZh: sourceName,
+          controllerId: playerId,
+          kind: 'TRIGGER',
+          targetIds,
+          description: sourceName,
+          descriptionZh: sourceName,
+        };
+        resolveEffectClause(
+          String(payload.clause),
+          this.makeEffectContext(state, srcCard, syntheticItem, playerId),
+          true
+        );
+        this.checkStateBasedActions(state);
+      } else {
+        this.addLog(
+          state,
+          `${sourceName}: declined optional effect.`,
+          `${sourceName}：選擇不發動可選效果。`,
+          playerId
+        );
+      }
+      return { ok: true };
+    }
 
     if (slug === 'guo-jia-blessed-scion') {
       if (optionId === 'quest' && champ) {
@@ -394,6 +595,35 @@ export class GameEngine {
     return { ok: true };
   }
 
+  static openCardSelect(
+    state: GameState,
+    playerId: string,
+    slug: string,
+    sourceName: string,
+    cards: CardInstance[],
+    minSelect: number,
+    maxSelect: number
+  ): void {
+    const player = state.players[playerId];
+    if (!player || cards.length === 0) return;
+    player.pendingDeckView = {
+      id: uuid(),
+      sourceName,
+      mode: 'SELECT_CARDS',
+      cards,
+      drawAfter: 0,
+      minSelect,
+      maxSelect,
+      slug,
+    };
+    this.addLog(
+      state,
+      `${player.name} is selecting up to ${maxSelect} card(s) for ${sourceName}.`,
+      `${player.name} 正在選擇至多 ${maxSelect} 張牌（${sourceName}）。`,
+      playerId
+    );
+  }
+
   static openDeckView(
     state: GameState,
     playerId: string,
@@ -430,8 +660,65 @@ export class GameEngine {
     if (!player || !player.pendingDeckView) {
       return { ok: false, error: '目前沒有待處理的牌庫檢視。' };
     }
-    const { cards, drawAfter, sourceName, mode } = player.pendingDeckView;
+    const { cards, drawAfter, sourceName, mode, maxSelect, slug } = player.pendingDeckView;
     const byId = new Map(cards.map((c) => [c.instanceId, c]));
+
+    if (mode === 'SELECT_CARDS') {
+      const limit = maxSelect ?? cards.length;
+      const chosenIds = topIds.slice(0, limit);
+      player.pendingDeckView = null;
+
+      if (slug === 'angelic-channeling') {
+        const banishedNames: string[] = [];
+        const banishedCards: CardInstance[] = [];
+        const memIndicesToBanish: number[] = [];
+
+        for (const id of chosenIds) {
+          const mIdx = player.memory.findIndex((c) => c.instanceId === id);
+          if (mIdx >= 0) {
+            memIndicesToBanish.push(mIdx);
+          } else {
+            const hIdx = player.hand.findIndex((c) => c.instanceId === id);
+            if (hIdx >= 0) {
+              const [c] = player.hand.splice(hIdx, 1);
+              c.zone = 'banishment';
+              player.banishment.push(c);
+              banishedNames.push(c.nameZh || c.name);
+              banishedCards.push(c);
+            }
+          }
+        }
+        if (memIndicesToBanish.length > 0) {
+          const banishedMem = this.banishFromMemory(state, playerId, memIndicesToBanish);
+          for (const c of banishedMem) {
+            banishedNames.push(c.nameZh || c.name);
+            banishedCards.push(c);
+          }
+        }
+
+        if (banishedCards.length > 0) {
+          player.angelicChannelingBanished = [
+            ...(player.angelicChannelingBanished ?? []),
+            ...banishedCards,
+          ];
+          this.drawIntoMemory(state, playerId, banishedCards.length);
+          this.addLog(
+            state,
+            `Angelic Channeling banished ${banishedCards.length} advanced card(s) and drew ${banishedCards.length} into Memory.`,
+            `Angelic Channeling 放逐了 ${banishedCards.length} 張進階屬性牌（${banishedNames.join('、')}），並抽了 ${banishedCards.length} 張牌放入記憶區！`,
+            playerId
+          );
+        } else {
+          this.addLog(
+            state,
+            `Angelic Channeling: chose not to banish any cards.`,
+            `Angelic Channeling：選擇不放逐任何牌。`,
+            playerId
+          );
+        }
+      }
+      return { ok: true };
+    }
 
     if (mode === 'CHOOSE_ONE_MEMORY') {
       const memId = topIds[0] ?? cards[0]?.instanceId;
@@ -502,6 +789,43 @@ export class GameEngine {
     return { ok: true };
   }
 
+  static triggerAngelicChannelingReturn(state: GameState, playerId: string, champ: CardInstance): void {
+    const player = state.players[playerId];
+    if (!player || (champ.level ?? 0) !== 3) return;
+    const tracked = player.angelicChannelingBanished;
+    if (!tracked || tracked.length === 0) return;
+
+    const toReturn: CardInstance[] = [];
+    for (const bc of tracked) {
+      const idx = player.banishment.findIndex((c) => c.instanceId === bc.instanceId);
+      if (idx >= 0) {
+        const [removed] = player.banishment.splice(idx, 1);
+        removed.zone = 'mainDeck';
+        toReturn.push(removed);
+      }
+    }
+    player.angelicChannelingBanished = [];
+    if (toReturn.length > 0) {
+      if (!player.pendingDeckView) {
+        player.pendingDeckView = {
+          id: uuid(),
+          sourceName: 'Angelic Channeling（Lv.3 延遲觸發）',
+          mode: 'GLIMPSE',
+          cards: toReturn,
+          drawAfter: 0,
+        };
+      } else {
+        player.mainDeck.unshift(...toReturn);
+      }
+      this.addLog(
+        state,
+        `Angelic Channeling: champion reached Lv.3 -> returning ${toReturn.length} banished card(s) to top/bottom of deck.`,
+        `Angelic Channeling 觸發：勇者升至 Lv.3，將放逐的 ${toReturn.length} 張牌依任意順序放回牌庫頂或牌庫底！`,
+        playerId
+      );
+    }
+  }
+
   static levelUpChampion(state: GameState, playerId: string): boolean {
     const player = state.players[playerId];
     if (!player) return false;
@@ -532,6 +856,24 @@ export class GameEngine {
       `${player.name} 的英雄升級為 ${nextChamp.nameZh}！`,
       playerId
     );
+
+    const syntheticItem: StackItem = {
+      id: uuid(),
+      sourceInstanceId: nextChamp.instanceId,
+      slug: nextChamp.slug,
+      name: nextChamp.name,
+      nameZh: nextChamp.nameZh,
+      controllerId: playerId,
+      kind: 'MATERIALIZE',
+      targetIds: [],
+      description: `${player.name}'s champion leveled up into ${nextChamp.name}`,
+      descriptionZh: `${player.name} 的英雄升級為 ${nextChamp.nameZh}`,
+      cardSnapshot: nextChamp,
+      payload: { card: nextChamp },
+    };
+    resolveAutomaticEffect(this.makeEffectContext(state, nextChamp, syntheticItem, playerId));
+    this.triggerAngelicChannelingReturn(state, playerId, nextChamp);
+    this.checkStateBasedActions(state);
     return true;
   }
 
@@ -657,26 +999,7 @@ export class GameEngine {
       description: `${source.name} triggers ${label}`,
       descriptionZh: `${source.nameZh} 觸發 ${label}`,
     };
-    resolveEffectClause(clause, {
-      state,
-      source,
-      stackItem: dummyItem,
-      controllerId,
-      drawCards: (p, c) => this.drawCards(state, p, c),
-      drawIntoMemory: (p, c) => this.drawIntoMemory(state, p, c),
-      dealDamage: (t, a, s) => this.dealDamage(state, t, a, s),
-      buffUnit: (t, p, l) => this.buffUnit(state, t, p, l),
-      healUnit: (t, a) => this.healUnit(state, t, a),
-      addPreventDamage: (t, a) => this.addPreventDamage(state, t, a),
-      grantMaterialize: (p, c) => this.grantMaterialize(state, p, c),
-      openDeckView: (p, c, m, s, d) => this.openDeckView(state, p, c, m, s, d),
-      openChoice: (p, slug, sn, pr, opts) => this.openChoice(state, p, slug, sn, pr, opts),
-      banishFromMemory: (p, idxs) => this.banishFromMemory(state, p, idxs),
-      levelUpChampion: (p) => this.levelUpChampion(state, p),
-      restUnit: (t, r) => this.restUnit(state, t, r),
-      destroyOrBanish: (t, z) => this.moveUnitToZone(state, t, z),
-      addLog: (en, zh, p) => this.addLog(state, en, zh, p),
-    });
+    resolveEffectClause(clause, this.makeEffectContext(state, source, dummyItem, controllerId));
   }
 
   static restUnit(state: GameState, targetInstanceId: string, rested: boolean): void {
@@ -1271,26 +1594,10 @@ export class GameEngine {
         controller.field.push(card);
       }
 
-      resolveAutomaticEffect({
-        state,
-        source: card,
-        stackItem: item,
-        controllerId: item.controllerId,
-        drawCards: (pid, cnt) => this.drawCards(state, pid, cnt),
-        drawIntoMemory: (pid, cnt) => this.drawIntoMemory(state, pid, cnt),
-        dealDamage: (tid, amt, src) => this.dealDamage(state, tid, amt, src),
-        buffUnit: (tid, p, l) => this.buffUnit(state, tid, p, l),
-        healUnit: (tid, amt) => this.healUnit(state, tid, amt),
-        addPreventDamage: (tid, amt) => this.addPreventDamage(state, tid, amt),
-        grantMaterialize: (pid, cnt) => this.grantMaterialize(state, pid, cnt),
-        openDeckView: (pid, cnt, m, s, d) => this.openDeckView(state, pid, cnt, m, s, d),
-        openChoice: (pid, slug, sn, pr, opts) => this.openChoice(state, pid, slug, sn, pr, opts),
-        banishFromMemory: (pid, idxs) => this.banishFromMemory(state, pid, idxs),
-        levelUpChampion: (pid) => this.levelUpChampion(state, pid),
-        restUnit: (tid, r) => this.restUnit(state, tid, r),
-        destroyOrBanish: (tid, z) => this.moveUnitToZone(state, tid, z),
-        addLog: (en, zh, pid) => this.addLog(state, en, zh, pid),
-      });
+      resolveAutomaticEffect(this.makeEffectContext(state, card, item, item.controllerId));
+      if (card.types.includes('CHAMPION')) {
+        this.triggerAngelicChannelingReturn(state, item.controllerId, card);
+      }
       this.checkStateBasedActions(state);
       return;
     }
@@ -1299,26 +1606,7 @@ export class GameEngine {
       const sourceCard = item.sourceInstanceId
         ? this.findCardAnywhere(state, item.sourceInstanceId)?.card
         : undefined;
-      resolveAutomaticEffect({
-        state,
-        source: sourceCard,
-        stackItem: item,
-        controllerId: item.controllerId,
-        drawCards: (pid, cnt) => this.drawCards(state, pid, cnt),
-        drawIntoMemory: (pid, cnt) => this.drawIntoMemory(state, pid, cnt),
-        dealDamage: (tid, amt, src) => this.dealDamage(state, tid, amt, src),
-        buffUnit: (tid, p, l) => this.buffUnit(state, tid, p, l),
-        healUnit: (tid, amt) => this.healUnit(state, tid, amt),
-        addPreventDamage: (tid, amt) => this.addPreventDamage(state, tid, amt),
-        grantMaterialize: (pid, cnt) => this.grantMaterialize(state, pid, cnt),
-        openDeckView: (pid, cnt, m, s, d) => this.openDeckView(state, pid, cnt, m, s, d),
-        openChoice: (pid, slug, sn, pr, opts) => this.openChoice(state, pid, slug, sn, pr, opts),
-        banishFromMemory: (pid, idxs) => this.banishFromMemory(state, pid, idxs),
-        levelUpChampion: (pid) => this.levelUpChampion(state, pid),
-        restUnit: (tid, r) => this.restUnit(state, tid, r),
-        destroyOrBanish: (tid, z) => this.moveUnitToZone(state, tid, z),
-        addLog: (en, zh, pid) => this.addLog(state, en, zh, pid),
-      });
+      resolveAutomaticEffect(this.makeEffectContext(state, sourceCard, item, item.controllerId));
       this.checkStateBasedActions(state);
       return;
     }
@@ -1341,26 +1629,7 @@ export class GameEngine {
         controller.graveyard.push(card);
       }
 
-      resolveAutomaticEffect({
-        state,
-        source: card,
-        stackItem: item,
-        controllerId: item.controllerId,
-        drawCards: (pid, cnt) => this.drawCards(state, pid, cnt),
-        drawIntoMemory: (pid, cnt) => this.drawIntoMemory(state, pid, cnt),
-        dealDamage: (tid, amt, src) => this.dealDamage(state, tid, amt, src),
-        buffUnit: (tid, p, l) => this.buffUnit(state, tid, p, l),
-        healUnit: (tid, amt) => this.healUnit(state, tid, amt),
-        addPreventDamage: (tid, amt) => this.addPreventDamage(state, tid, amt),
-        grantMaterialize: (pid, cnt) => this.grantMaterialize(state, pid, cnt),
-        openDeckView: (pid, cnt, m, s, d) => this.openDeckView(state, pid, cnt, m, s, d),
-        openChoice: (pid, slug, sn, pr, opts) => this.openChoice(state, pid, slug, sn, pr, opts),
-        banishFromMemory: (pid, idxs) => this.banishFromMemory(state, pid, idxs),
-        levelUpChampion: (pid) => this.levelUpChampion(state, pid),
-        restUnit: (tid, r) => this.restUnit(state, tid, r),
-        destroyOrBanish: (tid, z) => this.moveUnitToZone(state, tid, z),
-        addLog: (en, zh, pid) => this.addLog(state, en, zh, pid),
-      });
+      resolveAutomaticEffect(this.makeEffectContext(state, card, item, item.controllerId));
       this.checkStateBasedActions(state);
     }
   }
@@ -1381,21 +1650,12 @@ export class GameEngine {
       }
       case 'MATERIALIZE': {
         state.phase = 'RECOLLECTION';
-        // Recollection automatically returns memory cards to hand
-        const memCount = active.memory.length;
-        while (active.memory.length > 0) {
-          const c = active.memory.shift()!;
-          c.zone = 'hand';
-          active.hand.push(c);
-        }
-        if (memCount > 0) {
-          this.addLog(
-            state,
-            `${active.name}: Recollection Phase returned ${memCount} card(s) from Memory to Hand.`,
-            `${active.name}：回憶階段將 ${memCount} 張記憶區卡牌收回手牌。`,
-            active.id
-          );
-        }
+        this.addLog(
+          state,
+          `${active.name}: Recollection Phase begins (Opportunity to respond before returning Memory to Hand).`,
+          `${active.name}：回憶階段開始（雙方可先回應，雙方讓過結束回憶階段時才將記憶區移回手牌）。`,
+          active.id
+        );
         // Check beginning of recollection phase triggers (e.g. Optical Control, Incandescent Reliquary)
         const optIdx = active.field.findIndex((c) => c.slug === 'optical-control');
         if (optIdx >= 0) {
@@ -1428,6 +1688,21 @@ export class GameEngine {
         break;
       }
       case 'RECOLLECTION': {
+        // Official Recollection Rule: Memory cards return to Hand at the END of Recollection Phase after both players pass
+        const memCount = active.memory.length;
+        while (active.memory.length > 0) {
+          const c = active.memory.shift()!;
+          c.zone = 'hand';
+          active.hand.push(c);
+        }
+        if (memCount > 0) {
+          this.addLog(
+            state,
+            `${active.name}: Recollection Phase ended — returned ${memCount} card(s) from Memory to Hand.`,
+            `${active.name}：回憶階段結束，將 ${memCount} 張記憶區卡牌收回手牌。`,
+            active.id
+          );
+        }
         state.phase = 'DRAW';
         this.drawCards(state, active.id, 1);
         this.addLog(state, `${active.name}: Draw Phase (drew 1 card).`, `${active.name}：抽牌階段（抽 1 張牌）。`, active.id);
@@ -1461,8 +1736,8 @@ export class GameEngine {
                 }
               }
             }
-            // Counter-damage if defender is an Ally or Champion with power > 0 (and not a direct champion without retaliation? In GA, both deal combat damage simultaneously if both are units, or champion retaliates with weapon/power)
-            if (defPower > 0 && defender.zone === 'field') {
+            // Counter-damage only if defender is an Ally (defending Champions do NOT deal retaliation damage in GA)
+            if (defPower > 0 && defender.zone === 'field' && defender.types.includes('ALLY')) {
               this.dealDamage(state, attacker.instanceId, defPower, defender.name);
             }
           }

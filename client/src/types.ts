@@ -149,9 +149,12 @@ export interface PlayerState {
   pendingDeckView?: {
     id: string;
     sourceName: string;
-    mode: 'TOP_ONLY' | 'GLIMPSE' | 'CHOOSE_ONE_MEMORY';
+    mode: 'TOP_ONLY' | 'GLIMPSE' | 'CHOOSE_ONE_MEMORY' | 'SELECT_CARDS';
     cards: CardInstance[];
     drawAfter: number;
+    maxSelect?: number;
+    minSelect?: number;
+    slug?: string;
   } | null;
   pendingChoice?: {
     id: string;
@@ -184,6 +187,7 @@ export interface GameState {
   playerOrder: string[];
   winnerId: string | null;
   diceRoll?: { rolls: Record<string, number>; winnerId: string };
+  undoRequest?: { requesterId: string; requesterName: string; kind: 'ACTION' | 'TURN' } | null;
   logs: GameLogEntry[];
 }
 

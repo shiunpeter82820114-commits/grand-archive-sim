@@ -3,13 +3,19 @@ import type { CardData } from '../types';
 
 interface HoverCardPreviewProps {
   card: CardData | null;
+  positionClassName?: string;
 }
 
-export const HoverCardPreview: React.FC<HoverCardPreviewProps> = ({ card }) => {
+export const HoverCardPreview: React.FC<HoverCardPreviewProps> = ({
+  card,
+  positionClassName = 'left-4 top-20',
+}) => {
   if (!card) return null;
 
   return (
-    <div className="pointer-events-none fixed left-4 top-20 z-[60] flex w-64 flex-col overflow-hidden rounded-xl border border-[#4fd1c2]/70 bg-[#111b38]/95 p-2.5 shadow-2xl backdrop-blur-md">
+    <div
+      className={`pointer-events-none fixed ${positionClassName} z-[60] flex w-64 flex-col overflow-hidden rounded-xl border border-[#4fd1c2]/70 bg-[#111b38]/95 p-2.5 shadow-2xl backdrop-blur-md`}
+    >
       <div className="aspect-[63/88] w-full overflow-hidden rounded-lg bg-slate-950">
         {card.imageUrl ? (
           <img src={card.imageUrl} alt={card.name} className="h-full w-full object-contain" />

@@ -23,6 +23,7 @@ export interface Room {
   createdAt: string;
   seats: RoomSeat[];
   gameState: GameState | null;
+  history?: Array<{ actorId: string; turnNumber: number; state: GameState }>;
   sockets: Map<string, WebSocket>; // playerId -> ws
 }
 
@@ -273,6 +274,7 @@ class RoomManager {
     }
 
     room.status = 'PLAYING';
+    room.history = [];
     room.gameState = GameEngine.createInitialState(
       room.id,
       room.seats.map((s) => ({ id: s.playerId, name: s.name, deck: s.deck })),
@@ -283,11 +285,90 @@ class RoomManager {
     this.scheduleBotTurn(room);
   }
 
+  private restoreUndoSnapshot(room: Room, requesterId: string, kind: 'ACTION' | 'TURN'): boolean {
+    const history = room.history ?? [];
+    if (history.length === 0 || !room.gameState) return false;
+    let targetIdx = -1;
+    if (kind === 'ACTION') {
+      for (let i = history.length - 1; i >= 0; i--) {
+        if (history[i].actorId === requesterId) {
+          targetIdx = i;
+          break;
+        }
+      }
+      if (targetIdx < 0) targetIdx = history.length - 1;
+    } else {
+      const curTurn = room.gameState.turnNumber;
+      for (let i = 0; i < history.length; i++) {
+        if (history[i].turnNumber === curTurn) {
+          targetIdx = i;
+          break;
+        }
+      }
+      if (targetIdx < 0) targetIdx = 0;
+    }
+    const snap = history[targetIdx];
+    if (!snap) return false;
+    room.history = history.slice(0, targetIdx);
+    room.gameState = structuredClone(snap.state);
+    room.gameState.undoRequest = null;
+    room.status = room.gameState.winnerId ? 'FINISHED' : 'PLAYING';
+    GameEngine.addLog(
+      room.gameState,
+      `Agreed to undo ${kind === 'TURN' ? 'turn' : 'last action'}.`,
+      `雙方已同意回復${kind === 'TURN' ? '本回合' : '上一個動作'}！`,
+      requesterId
+    );
+    return true;
+  }
+
   handleGameAction(roomId: string, playerId: string, action: Record<string, unknown>): { ok: boolean; error?: string } {
     const room = this.getRoom(roomId);
     if (!room || !room.gameState) return { ok: false, error: 'Game not active.' };
 
     const state = room.gameState;
+
+    if (action.type === 'REQUEST_UNDO') {
+      const kind = action.kind === 'TURN' ? 'TURN' : 'ACTION';
+      if (!room.history || room.history.length === 0) {
+        return { ok: false, error: '目前沒有可回復的紀錄。' };
+      }
+      const hasBot = room.seats.some((s) => s.isBot);
+      if (hasBot) {
+        const ok = this.restoreUndoSnapshot(room, playerId, kind);
+        if (!ok) return { ok: false, error: '無法回復。' };
+        this.broadcastRoom(room);
+        this.scheduleBotTurn(room);
+        return { ok: true };
+      }
+      const requesterName = state.players[playerId]?.name ?? '玩家';
+      state.undoRequest = { requesterId: playerId, requesterName, kind };
+      GameEngine.addLog(
+        state,
+        `${requesterName} requested to undo ${kind === 'TURN' ? 'turn' : 'last action'}.`,
+        `${requesterName} 請求回復${kind === 'TURN' ? '本回合' : '上一個動作'}，等待對手同意。`,
+        playerId
+      );
+      this.broadcastRoom(room);
+      return { ok: true };
+    }
+
+    if (action.type === 'RESPOND_UNDO') {
+      if (!state.undoRequest) return { ok: false, error: '目前沒有待處理的回復請求。' };
+      const { requesterId, kind } = state.undoRequest;
+      if (playerId === requesterId) return { ok: false, error: '請等待對手回覆。' };
+      if (action.accept) {
+        this.restoreUndoSnapshot(room, requesterId, kind);
+      } else {
+        state.undoRequest = null;
+        GameEngine.addLog(state, 'Undo request declined.', '對手婉拒了回復請求。', playerId);
+      }
+      this.broadcastRoom(room);
+      this.scheduleBotTurn(room);
+      return { ok: true };
+    }
+
+    const beforeSnapshot = structuredClone(state);
     let result: { ok: boolean; error?: string } = { ok: false, error: 'Unknown action.' };
 
     switch (action.type) {
@@ -355,6 +436,9 @@ class RoomManager {
     }
 
     if (result.ok) {
+      if (!room.history) room.history = [];
+      room.history.push({ actorId: playerId, turnNumber: beforeSnapshot.turnNumber, state: beforeSnapshot });
+      if (room.history.length > 40) room.history.shift();
       this.broadcastRoom(room);
       this.scheduleBotTurn(room);
     }

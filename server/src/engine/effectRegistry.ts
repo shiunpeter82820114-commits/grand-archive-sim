@@ -1,4 +1,31 @@
-import type { CardInstance, GameState, PlayerState, StackItem } from '../types.js';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import type { CardData, CardInstance, GameState, PlayerState, StackItem } from '../types.js';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const DATA_DIR = path.resolve(__dirname, '../../data');
+let cachedTokenMap: Map<string, CardData> | null = null;
+
+function getTokenCardData(slug: string): CardData | null {
+  if (!cachedTokenMap) {
+    cachedTokenMap = new Map();
+    try {
+      const p = path.join(DATA_DIR, 'cards-cache.json');
+      if (fs.existsSync(p)) {
+        const list = JSON.parse(fs.readFileSync(p, 'utf8')) as CardData[];
+        for (const c of list) {
+          if (c.types?.includes('TOKEN') || c.slug === 'powercell') {
+            cachedTokenMap.set(c.slug, c);
+          }
+        }
+      }
+    } catch {
+      // ignore
+    }
+  }
+  return cachedTokenMap.get(slug) ?? null;
+}
 
 export interface EffectContext {
   state: GameState;
@@ -13,15 +40,25 @@ export interface EffectContext {
   addPreventDamage: (targetInstanceId: string, amount: number) => void;
   grantMaterialize: (playerId: string, count: number) => void;
   openDeckView: (playerId: string, count: number, mode: 'TOP_ONLY' | 'GLIMPSE' | 'CHOOSE_ONE_MEMORY', sourceName: string, drawAfter?: number) => void;
+  openCardSelect: (
+    playerId: string,
+    slug: string,
+    sourceName: string,
+    cards: CardInstance[],
+    minSelect: number,
+    maxSelect: number
+  ) => void;
   openChoice: (
     playerId: string,
     slug: string,
     sourceName: string,
     prompt: string,
-    options: Array<{ id: string; label: string }>
+    options: Array<{ id: string; label: string }>,
+    payload?: Record<string, unknown>
   ) => void;
   banishFromMemory: (playerId: string, indices: number[]) => CardInstance[];
   levelUpChampion: (playerId: string) => boolean;
+  transformCard: (targetInstanceId: string, wakeUp?: boolean) => boolean;
   restUnit: (targetInstanceId: string, rested: boolean) => void;
   destroyOrBanish: (targetInstanceId: string, toZone: 'graveyard' | 'banishment' | 'hand' | 'memory') => void;
   addLog: (en: string, zh: string, playerId?: string) => void;
@@ -354,73 +391,93 @@ const CUSTOM_EFFECTS: Record<string, EffectHandler> = {
       controllerId
     );
   },
-  'angelic-channeling': ({ state, controllerId, drawIntoMemory, banishFromMemory, addLog }) => {
+  'angelic-channeling': ({ state, controllerId, openCardSelect, addLog }) => {
     const player = state.players[controllerId];
     if (!player) return;
-    let banishedCount = 0;
-    const banishedNames: string[] = [];
-
-    // Banish up to 3 advanced element cards from memory first (via banishFromMemory so Fatestone triggers!), then hand
     const isAdv = (c: CardInstance) => c.elements.some((e) => ADVANCED_ELEMENTS.has(e.toUpperCase()));
-    const memIndices: number[] = [];
-    for (let i = player.memory.length - 1; i >= 0 && memIndices.length < 3; i--) {
-      if (isAdv(player.memory[i])) memIndices.push(i);
-    }
-    if (memIndices.length > 0) {
-      const banishedMem = banishFromMemory(controllerId, memIndices);
-      for (const c of banishedMem) {
-        banishedNames.push(c.nameZh || c.name);
-        banishedCount++;
-      }
-    }
-    for (let i = player.hand.length - 1; i >= 0 && banishedCount < 3; i--) {
-      if (isAdv(player.hand[i])) {
-        const [c] = player.hand.splice(i, 1);
-        c.zone = 'banishment';
-        player.banishment.push(c);
-        banishedNames.push(c.nameZh || c.name);
-        banishedCount++;
-      }
-    }
-
-    if (banishedCount > 0) {
-      drawIntoMemory(controllerId, banishedCount);
-      addLog(
-        `Angelic Channeling banished ${banishedCount} advanced card(s) and drew ${banishedCount} into Memory.`,
-        `Angelic Channeling 放逐了 ${banishedCount} 張進階屬性牌（${banishedNames.join('、')}），並抽了 ${banishedCount} 張牌放入記憶區！`,
-        controllerId
-      );
-    } else {
+    const candidates = [
+      ...player.memory.filter(isAdv),
+      ...player.hand.filter(isAdv),
+    ];
+    if (candidates.length === 0) {
       addLog(
         'Angelic Channeling resolved (no advanced element cards in hand/memory to banish).',
         'Angelic Channeling 結算（手牌與記憶區目前無進階屬性牌可放逐）。',
         controllerId
       );
+      return;
     }
+    openCardSelect(
+      controllerId,
+      'angelic-channeling',
+      'Angelic Channeling',
+      candidates,
+      0,
+      Math.min(3, candidates.length)
+    );
   },
-  'dungeon-guide': ({ state, controllerId, levelUpChampion, banishFromMemory, addLog }) => {
+  'dungeon-guide': ({ state, controllerId, openChoice, addLog }) => {
     const player = state.players[controllerId];
     if (!player) return;
     if (player.memory.length >= 2) {
-      const idx1 = Math.floor(Math.random() * player.memory.length);
-      let idx2 = Math.floor(Math.random() * (player.memory.length - 1));
-      if (idx2 >= idx1) idx2++;
-      const banished = banishFromMemory(controllerId, [idx1, idx2]);
-      const banishedNames = banished.map((c) => c.nameZh || c.name);
-      const leveled = levelUpChampion(controllerId);
-      if (!leveled) {
-        addLog(
-          `Dungeon Guide banished 2 cards from Memory, but no compatible next-level Champion was found.`,
-          `Dungeon Guide 從記憶區隨機放逐了 2 張牌（${banishedNames.join('、')}），但物質牌組沒有下一階勇者可升級。`,
-          controllerId
-        );
-      }
+      openChoice(
+        controllerId,
+        'dungeon-guide',
+        'Dungeon Guide',
+        '【進場時】是否從記憶區隨機放逐 2 張牌以升級你的勇者？',
+        [
+          { id: 'yes', label: '是，從記憶區隨機放逐 2 張牌並升級勇者' },
+          { id: 'no', label: '否，不放逐也不升級' },
+        ]
+      );
     } else {
       addLog(
         'Dungeon Guide entered (fewer than 2 cards in Memory to banish for level up).',
         'Dungeon Guide 進場（記憶區不足 2 張牌，未觸發升級）。',
         controllerId
       );
+    }
+  },
+  'coiled-fatestone': ({ state, source, controllerId, dealDamage, transformCard, addLog }) => {
+    // Activated ability handler for Coiled Fatestone
+    for (const pid of state.playerOrder) {
+      const cid = state.players[pid]?.championInstanceId;
+      if (cid) dealDamage(cid, 1, 'Coiled Fatestone');
+    }
+    if (source) {
+      source.counters['age'] = (source.counters['age'] ?? 0) + 1;
+      addLog(
+        `Coiled Fatestone put 1 age counter on itself (${source.counters['age']}).`,
+        `Coiled Fatestone 放置了 1 個 age 指示物（目前 ${source.counters['age']} 個）。`,
+        controllerId
+      );
+      if (source.counters['age'] >= 3) {
+        source.counters['age'] = 0;
+        transformCard(source.instanceId);
+      }
+    }
+  },
+  'idle-fatestone': ({ state, source, controllerId, transformCard, addLog }) => {
+    const player = state.players[controllerId];
+    if (!player || player.mainDeck.length === 0) return;
+    const top = player.mainDeck[0];
+    const cost = top.costReserve ?? 0;
+    if (cost % 2 === 0) {
+      if (source) {
+        source.counters['buff'] = (source.counters['buff'] ?? 0) + 1;
+      }
+      addLog(
+        `Idle Fatestone revealed ${top.name} (even cost ${cost}) -> put 1 buff counter on Idle Fatestone.`,
+        `Idle Fatestone 展示了 ${top.nameZh}（儲備費用 ${cost} 為偶數）→ 放置 1 個 buff 指示物。`,
+        controllerId
+      );
+    } else {
+      addLog(
+        `Idle Fatestone revealed ${top.name} (odd cost ${cost}) -> transforming!`,
+        `Idle Fatestone 展示了 ${top.nameZh}（儲備費用 ${cost} 為奇數）→ 觸發轉化！`,
+        controllerId
+      );
+      if (source) transformCard(source.instanceId);
     }
   },
   'rictus-tiding': ({ state, controllerId, addLog, openDeckView }) => {
@@ -536,11 +593,39 @@ export function isCardScripted(slug: string, effectText: string): boolean {
   return patterns.some((p) => p.test(text));
 }
 
-export function resolveEffectClause(rawClause: string, ctx: EffectContext): boolean {
+export function resolveEffectClause(rawClause: string, ctx: EffectContext, skipYouMay = false): boolean {
   const clause = stripMarkdown(rawClause);
   let resolvedAny = false;
   const { state, controllerId, stackItem } = ctx;
   const opponentId = state.playerOrder.find((id) => id !== controllerId);
+
+  // 0. Optional "You may ..." choice prompt
+  const strippedYouMay = clause
+    .trim()
+    .replace(/^(?:\[[^\]]+\]\s*)*(?:On Enter|On Attack|On Death|On Leave|On Foster)\s*:\s*/i, '')
+    .trim();
+  if (!skipYouMay && /^You may /i.test(strippedYouMay)) {
+    const cleanText = strippedYouMay;
+    const promptZh = ctx.source?.effectZh
+      ? `【可選效果】是否執行 ${stackItem.nameZh || stackItem.name} 的效果？\n${cleanText}`
+      : `【可選效果】是否執行：${cleanText}？`;
+    ctx.openChoice(
+      controllerId,
+      'you-may-clause',
+      stackItem.nameZh || stackItem.name,
+      promptZh,
+      [
+        { id: 'yes', label: '是，執行此效果' },
+        { id: 'no', label: '否，不執行' },
+      ],
+      {
+        clause: cleanText,
+        sourceInstanceId: ctx.source?.instanceId,
+        targetIds: stackItem.targetIds,
+      }
+    );
+    return true;
+  }
 
   // 1. Draw into memory: "Draw a card into your memory" / "Draw two cards into your memory"
   const isDeckViewWithDraw =
@@ -685,46 +770,52 @@ export function resolveEffectClause(rawClause: string, ctx: EffectContext): bool
     resolvedAny = true;
   }
 
-  // 7c. Summon token
-  const summonMatch = clause.match(/summon (?:a|an) ([^.]+?) token/i);
+  // 7c. Summon token (e.g. "Summon a Powercell token rested", "Summon two Powercell tokens")
+  const summonMatch = clause.match(/summon (a|an|one|two|three|four|\d+) ([^.]+?) tokens?( rested)?/i);
   if (summonMatch) {
-    const tokenName = summonMatch[1].trim();
+    const count = parseNum(summonMatch[1]);
+    const tokenName = summonMatch[2].trim();
+    const rested = Boolean(summonMatch[3]);
+    const tokenSlug = tokenName.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+    const tokenData = getTokenCardData(tokenSlug);
     const player = state.players[controllerId];
     if (player) {
-      player.field.push({
-        instanceId: `token-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        slug: tokenName.toLowerCase().replace(/\s+/g, '-'),
-        name: `${tokenName} Token`,
-        nameZh: `${tokenName} 衍生物`,
-        types: ['TOKEN', 'ALLY'],
-        subtypes: [],
-        classes: [],
-        elements: ['NORM'],
-        costMemory: 0,
-        costReserve: 0,
-        power: 1,
-        life: 1,
-        level: null,
-        durability: null,
-        speed: false,
-        effect: null,
-        effectZh: '衍生物單位',
-        imageUrl: '',
-        ownerId: controllerId,
-        controllerId,
-        zone: 'field',
-        rested: false,
-        damage: 0,
-        preventDamage: 0,
-        powerMod: 0,
-        lifeMod: 0,
-        counters: {},
-        lineage: [],
-        scripted: true,
-      });
+      for (let i = 0; i < count; i++) {
+        player.field.push({
+          instanceId: `token-${Date.now()}-${Math.random().toString(36).slice(2, 6)}-${i}`,
+          slug: tokenData?.slug ?? tokenSlug,
+          name: tokenData?.name ?? `${tokenName} Token`,
+          nameZh: tokenData?.translation?.nameZh ?? `${tokenName} 衍生物`,
+          types: tokenData?.types?.length ? [...tokenData.types] : ['TOKEN', 'ALLY'],
+          subtypes: tokenData?.subtypes ? [...tokenData.subtypes] : [],
+          classes: tokenData?.classes ? [...tokenData.classes] : [],
+          elements: tokenData?.elements?.length ? [...tokenData.elements] : ['NORM'],
+          costMemory: tokenData?.costMemory ?? 0,
+          costReserve: tokenData?.costReserve ?? 0,
+          power: tokenData ? tokenData.power : 1,
+          life: tokenData ? tokenData.life : 1,
+          level: tokenData?.level ?? null,
+          durability: tokenData?.durability ?? null,
+          speed: tokenData?.speed ?? false,
+          effect: tokenData?.effect ?? null,
+          effectZh: tokenData?.translation?.effectZh ?? '衍生物',
+          imageUrl: tokenData?.imageUrl ?? '',
+          ownerId: controllerId,
+          controllerId,
+          zone: 'field',
+          rested,
+          damage: 0,
+          preventDamage: 0,
+          powerMod: 0,
+          lifeMod: 0,
+          counters: {},
+          lineage: [],
+          scripted: true,
+        });
+      }
       ctx.addLog(
-        `${stackItem.name}: summoned ${tokenName} Token.`,
-        `${stackItem.nameZh}：召喚了 ${tokenName} 衍生物。`,
+        `${stackItem.name}: summoned ${count} ${tokenData?.name ?? tokenName} token(s)${rested ? ' rested' : ''}.`,
+        `${stackItem.nameZh}：召喚了 ${count} 個 ${tokenData?.translation?.nameZh ?? tokenName} 衍生物${rested ? '（橫置）' : ''}。`,
         controllerId
       );
       resolvedAny = true;
@@ -802,8 +893,15 @@ export function resolveEffectClause(rawClause: string, ctx: EffectContext): bool
     }
   }
 
-  // 7g. Keyword / Status grants (distant, fostered, stealth, spellshroud, suppress, empower)
-  if (/\b(becomes distant|becomes fostered|gains? stealth|gains? spellshroud|suppress|empower \d+|transform)\b/i.test(clause)) {
+  // 7g. Transform (double-faced cards) & Keyword / Status grants
+  if (/\btransform\b/i.test(clause)) {
+    const targetId = ctx.source?.instanceId ?? stackItem.targetIds[0];
+    const wakeUp = /wake up and transform/i.test(clause);
+    if (targetId && ctx.transformCard(targetId, wakeUp)) {
+      resolvedAny = true;
+    }
+  }
+  if (/\b(becomes distant|becomes fostered|gains? stealth|gains? spellshroud|suppress|empower \d+)\b/i.test(clause)) {
     const targetId = stackItem.targetIds[0] ?? state.players[controllerId]?.championInstanceId;
     if (targetId && /suppress/i.test(clause)) {
       ctx.restUnit(targetId, true);
@@ -885,6 +983,10 @@ export function resolveAutomaticEffect(ctx: EffectContext): boolean {
   const slug = ctx.stackItem.slug;
 
   if (ctx.stackItem.kind === 'ABILITY' && ctx.stackItem.payload?.effectClause) {
+    if (slug === 'coiled-fatestone' || slug === 'idle-fatestone') {
+      CUSTOM_EFFECTS[slug](ctx);
+      return true;
+    }
     const ok = resolveEffectClause(String(ctx.stackItem.payload.effectClause), ctx);
     if (!ok) {
       ctx.addLog(

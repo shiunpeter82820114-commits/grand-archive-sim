@@ -26,7 +26,11 @@ export class BotPlayer {
       return true;
     }
     if (bot.pendingDeckView) {
-      const ids = bot.pendingDeckView.cards.map((c) => c.instanceId);
+      const limit =
+        bot.pendingDeckView.mode === 'SELECT_CARDS'
+          ? (bot.pendingDeckView.maxSelect ?? bot.pendingDeckView.cards.length)
+          : bot.pendingDeckView.cards.length;
+      const ids = bot.pendingDeckView.cards.slice(0, limit).map((c) => c.instanceId);
       GameEngine.resolveDeckView(state, botId, ids, []);
       return true;
     }

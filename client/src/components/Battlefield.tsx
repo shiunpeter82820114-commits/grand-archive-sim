@@ -214,7 +214,11 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
   }, [gameState?.players[playerId]?.pendingMaterialize, playerId]);
 
   const pendingDeckViewId = gameState?.players[playerId]?.pendingDeckView?.id;
+  const pendingChoiceId = gameState?.players[playerId]?.pendingChoice?.id;
+  const [selectedCardIds, setSelectedCardIds] = useState<string[]>([]);
   useEffect(() => {
+    setPeekingBoard(false);
+    setSelectedCardIds([]);
     const pdv = gameState?.players[playerId]?.pendingDeckView;
     if (pdv) {
       setDeckViewOrder(pdv.cards.map((c) => c.instanceId));
@@ -224,6 +228,12 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
       setDeckViewBottomIds([]);
     }
   }, [pendingDeckViewId, playerId]);
+
+  useEffect(() => {
+    if (pendingChoiceId) {
+      setPeekingBoard(false);
+    }
+  }, [pendingChoiceId]);
 
   useEffect(() => {
     let closed = false;
@@ -455,8 +465,37 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
     setPendingPlay({ mode: 'PLAY_CARD', card, requiredCost: cost });
   };
 
+  const getEffectiveMemoryCost = (card: CardInstance): number => {
+    let cost = card.costMemory ?? 0;
+    if (!me) return cost;
+    const text = (card.effect ?? '').replace(/\*\*/g, '').replace(/\*(.*?)\*/g, '$1');
+    const champ = me.field.find((c) => c.instanceId === me.championInstanceId);
+    const matchesClass = Boolean(champ && card.classes.some((cls) => champ.classes.includes(cls)));
+    if (/Class Bonus/i.test(text) && matchesClass) {
+      const m = text.match(/This card costs (\d+) less to materialize/i);
+      if (m) cost -= parseInt(m[1], 10);
+      if (/\bEfficiency\b/i.test(text)) cost -= champ?.level ?? 0;
+    } else if (/\bEfficiency\b/i.test(text) && !/\[Class Bonus\]\s*\*?\*?Efficiency/i.test(card.effect ?? '')) {
+      cost -= champ?.level ?? 0;
+    }
+    if (card.types.includes('CHAMPION')) {
+      for (const f of me.field) {
+        const m = (f.effect ?? '').replace(/\*\*/g, '').match(/Champion cards you materialize cost (\d+) less/i);
+        if (m) cost -= parseInt(m[1], 10);
+      }
+    }
+    const shenjuMatch = text.match(/As long as you control a (\w+) ally, this card costs (\d+) less to materialize/i);
+    if (shenjuMatch) {
+      const sub = shenjuMatch[1].toUpperCase();
+      if (me.field.some((u) => u.types.includes('ALLY') && u.subtypes.includes(sub))) {
+        cost -= parseInt(shenjuMatch[2], 10);
+      }
+    }
+    return Math.max(0, cost);
+  };
+
   const startMaterialize = (card: CardInstance) => {
-    const cost = card.costMemory ?? 0;
+    const cost = getEffectiveMemoryCost(card);
     setSelectedHandCostIds([]);
     setSelectedFloatingIds([]);
     setSelectedTargetId('');
@@ -625,7 +664,7 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
           )}
         </div>
         {!isOpponent && (
-          <div className="flex border-t border-slate-800 bg-slate-900/90 text-[9px]">
+          <div className="relative z-10 flex border-t border-slate-800 bg-slate-900/90 text-[9px]">
             {(isChampion || unit.types.includes('ALLY')) && !unit.rested && isMyTurn && gameState.phase === 'MAIN' && (
               <button
                 onClick={(e) => {
@@ -659,8 +698,10 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
                     onClick={(e) => {
                       e.stopPropagation();
                       if (actCost === 0) {
+                        setHoveredCard(null);
                         sendAction({ type: 'ACTIVATE_ABILITY', cardInstanceId: unit.instanceId });
                       } else {
+                        setHoveredCard(null);
                         setSelectedHandCostIds([]);
                         setSelectedFloatingIds([]);
                         setSelectedTargetId('');
@@ -843,6 +884,21 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
                 物質化 (Materialize{(me.pendingMaterialize ?? 0) > 0 ? ` ×${me.pendingMaterialize}` : ''})
               </button>
             )}
+
+            <button
+              onClick={() => sendAction({ type: 'REQUEST_UNDO', kind: 'ACTION' })}
+              title="請求回復上一個動作（需雙方同意，對戰電腦自動同意）"
+              className="rounded-lg border border-slate-700 bg-slate-800/80 px-2.5 py-1.5 text-[11px] font-semibold text-slate-200 hover:bg-slate-700"
+            >
+              ↩️ 回復上一步
+            </button>
+            <button
+              onClick={() => sendAction({ type: 'REQUEST_UNDO', kind: 'TURN' })}
+              title="請求回復到本回合開始（需雙方同意，對戰電腦自動同意）"
+              className="rounded-lg border border-slate-700 bg-slate-800/80 px-2.5 py-1.5 text-[11px] font-semibold text-slate-200 hover:bg-slate-700"
+            >
+              ⏮️ 回復回合
+            </button>
 
             <button
               disabled={!isMyPriority}
@@ -1176,7 +1232,10 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
                   <div className="p-2 text-xs">
                     <div className="truncate font-bold text-slate-100">{card.nameZh || card.name}</div>
                     <div className="text-[10px] text-purple-300">
-                      Memory 費用: {card.costMemory ?? 0}{' '}
+                      Memory 費用: {getEffectiveMemoryCost(card)}{' '}
+                      {getEffectiveMemoryCost(card) !== (card.costMemory ?? 0) && (
+                        <span className="text-emerald-400">(原 {card.costMemory ?? 0})</span>
+                      )}{' '}
                       {card.level !== null ? `· Lv.${card.level}` : ''}
                     </div>
                     {((isMyTurn && gameState.phase === 'MATERIALIZE' && !me.materializedThisTurn) ||
@@ -1451,12 +1510,66 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
         </div>
       )}
 
-      {/* Interactive Choice Modal (Guo Jia Blessed Scion / Heaven's Favored, etc.) */}
-      {me?.pendingChoice && (
+      {/* Floating Return Bar when peeking board during Choice / DeckView */}
+      {(me?.pendingChoice || me?.pendingDeckView) && !pendingPlay && peekingBoard && (
+        <div className="fixed bottom-4 left-1/2 z-50 flex -translate-x-1/2 items-center gap-4 rounded-2xl border border-[#4fd1c2] bg-[#111b38]/95 px-5 py-3 shadow-2xl">
+          <span className="text-xs font-bold text-[#4fd1c2]">
+            正在檢視戰場 — 待選擇：{me?.pendingChoice?.sourceName ?? me?.pendingDeckView?.sourceName}
+          </span>
+          <button
+            onClick={() => setPeekingBoard(false)}
+            className="rounded-lg bg-[#2f9c8f] px-4 py-1.5 text-xs font-bold text-white hover:bg-[#38b2a3]"
+          >
+            ↩️ 返回選擇
+          </button>
+        </div>
+      )}
+
+      {/* Undo Request Approval Modal (PvP) */}
+      {gameState.undoRequest && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4">
+          <div className="w-full max-w-md space-y-4 rounded-2xl border border-amber-400/60 bg-[#111b38] p-5 shadow-2xl">
+            <h3 className="text-base font-bold text-amber-300">回復請求確認</h3>
+            <p className="text-sm text-slate-100">
+              {gameState.undoRequest.requesterId === playerId
+                ? `已送出「回復${gameState.undoRequest.kind === 'TURN' ? '本回合' : '上一個動作'}」請求，等待對手同意中...`
+                : `${gameState.undoRequest.requesterName} 請求「回復${gameState.undoRequest.kind === 'TURN' ? '本回合' : '上一個動作'}」，是否同意？`}
+            </p>
+            {gameState.undoRequest.requesterId !== playerId && (
+              <div className="flex gap-3">
+                <button
+                  onClick={() => sendAction({ type: 'RESPOND_UNDO', accept: true })}
+                  className="flex-1 rounded-xl bg-emerald-600 px-4 py-2 text-sm font-bold text-white hover:bg-emerald-500"
+                >
+                  ✓ 同意回復
+                </button>
+                <button
+                  onClick={() => sendAction({ type: 'RESPOND_UNDO', accept: false })}
+                  className="flex-1 rounded-xl bg-rose-700 px-4 py-2 text-sm font-bold text-white hover:bg-rose-600"
+                >
+                  ✕ 婉拒
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Interactive Choice Modal (Guo Jia Blessed Scion / Heaven's Favored, Dungeon Guide, You May, etc.) */}
+      {me?.pendingChoice && !peekingBoard && (
         <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/80 p-4">
           <div className="w-full max-w-md space-y-4 rounded-2xl border border-[#4fd1c2]/60 bg-[#111b38] p-5 shadow-2xl">
-            <h3 className="text-base font-bold text-[#4fd1c2]">{me.pendingChoice.sourceName}</h3>
-            <p className="text-sm text-slate-100">{me.pendingChoice.prompt}</p>
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-base font-bold text-[#4fd1c2]">{me.pendingChoice.sourceName}</h3>
+              <button
+                onClick={() => setPeekingBoard(true)}
+                className="inline-flex items-center gap-1 rounded-lg border border-sky-500/40 bg-sky-500/10 px-2.5 py-1 text-[11px] font-semibold text-sky-300 hover:bg-sky-500/20"
+              >
+                <Eye className="h-3.5 w-3.5" />
+                查看戰場
+              </button>
+            </div>
+            <p className="whitespace-pre-wrap text-sm text-slate-100">{me.pendingChoice.prompt}</p>
             <div className="flex flex-col gap-2">
               {me.pendingChoice.options.map((opt) => (
                 <button
@@ -1472,36 +1585,62 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
         </div>
       )}
 
-      {/* Interactive Top-of-Deck Reorder / Glimpse Modal (Scout the Land, Abiding Figures, etc.) */}
-      {me?.pendingDeckView && (
+      {/* Interactive Top-of-Deck Reorder / Glimpse / Select Cards Modal */}
+      {me?.pendingDeckView && !peekingBoard && (
         <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/80 p-4">
           <div className="flex max-h-[90vh] w-full max-w-4xl flex-col gap-4 overflow-y-auto rounded-2xl border border-[#4fd1c2]/50 bg-[#111b38] p-5 shadow-2xl">
-            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
               <div>
                 <h3 className="text-base font-bold text-[#4fd1c2]">
-                  {me.pendingDeckView.sourceName} — 檢視牌庫頂 {me.pendingDeckView.cards.length} 張牌
+                  {me.pendingDeckView.sourceName} —{' '}
+                  {me.pendingDeckView.mode === 'SELECT_CARDS'
+                    ? `請選擇至多 ${me.pendingDeckView.maxSelect ?? me.pendingDeckView.cards.length} 張牌（已選 ${selectedCardIds.length} 張）`
+                    : `檢視牌庫頂 ${me.pendingDeckView.cards.length} 張牌`}
                 </h3>
                 <p className="mt-0.5 text-xs text-slate-300">
-                  {me.pendingDeckView.mode === 'CHOOSE_ONE_MEMORY'
-                    ? '請選擇 1 張放入「記憶區」，另一張將自動放到牌庫底'
-                    : me.pendingDeckView.mode === 'GLIMPSE'
-                      ? '可調整順序並選擇放回「牌庫頂」或「牌庫底」（最左側為最頂端）'
-                      : '請調整順序後放回牌庫頂（最左側為牌庫最頂端 #1）'}
+                  {me.pendingDeckView.mode === 'SELECT_CARDS'
+                    ? '點擊卡片進行選擇／取消選擇（可選 0 張不放逐）'
+                    : me.pendingDeckView.mode === 'CHOOSE_ONE_MEMORY'
+                      ? '請選擇 1 張放入「記憶區」，另一張將自動放到牌庫底'
+                      : me.pendingDeckView.mode === 'GLIMPSE'
+                        ? '可調整順序並選擇放回「牌庫頂」或「牌庫底」（最左側為最頂端）'
+                        : '請調整順序後放回牌庫頂（最左側為牌庫最頂端 #1）'}
                 </p>
               </div>
-              {me.pendingDeckView.mode !== 'CHOOSE_ONE_MEMORY' && (
+              <div className="flex items-center gap-2">
                 <button
-                  onClick={() => {
-                    const topIds = deckViewOrder.filter((id) => !deckViewBottomIds.includes(id));
-                    const bottomIds = deckViewOrder.filter((id) => deckViewBottomIds.includes(id));
-                    sendAction({ type: 'RESOLVE_DECK_VIEW', topIds, bottomIds });
-                    setHoveredCard(null);
-                  }}
-                  className="rounded-lg bg-[#2f9c8f] px-5 py-2 text-xs font-bold text-white hover:bg-[#38b2a3]"
+                  onClick={() => setPeekingBoard(true)}
+                  className="inline-flex items-center gap-1 rounded-lg border border-sky-500/40 bg-sky-500/10 px-3 py-1.5 text-xs font-semibold text-sky-300 hover:bg-sky-500/20"
                 >
-                  確認放回牌庫{me.pendingDeckView.drawAfter > 0 ? `並抽 ${me.pendingDeckView.drawAfter} 張` : ''}
+                  <Eye className="h-3.5 w-3.5" />
+                  查看戰場
                 </button>
-              )}
+                {me.pendingDeckView.mode === 'SELECT_CARDS' ? (
+                  <button
+                    onClick={() => {
+                      sendAction({ type: 'RESOLVE_DECK_VIEW', topIds: selectedCardIds, bottomIds: [] });
+                      setHoveredCard(null);
+                    }}
+                    className="rounded-lg bg-[#2f9c8f] px-5 py-2 text-xs font-bold text-white hover:bg-[#38b2a3]"
+                  >
+                    確認選擇（{selectedCardIds.length} 張）
+                  </button>
+                ) : (
+                  me.pendingDeckView.mode !== 'CHOOSE_ONE_MEMORY' && (
+                    <button
+                      onClick={() => {
+                        const topIds = deckViewOrder.filter((id) => !deckViewBottomIds.includes(id));
+                        const bottomIds = deckViewOrder.filter((id) => deckViewBottomIds.includes(id));
+                        sendAction({ type: 'RESOLVE_DECK_VIEW', topIds, bottomIds });
+                        setHoveredCard(null);
+                      }}
+                      className="rounded-lg bg-[#2f9c8f] px-5 py-2 text-xs font-bold text-white hover:bg-[#38b2a3]"
+                    >
+                      確認放回牌庫{me.pendingDeckView.drawAfter > 0 ? `並抽 ${me.pendingDeckView.drawAfter} 張` : ''}
+                    </button>
+                  )
+                )}
+              </div>
             </div>
 
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -1509,51 +1648,74 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
                 const c = me.pendingDeckView!.cards.find((x) => x.instanceId === id);
                 if (!c) return null;
                 const isBottom = deckViewBottomIds.includes(id);
+                const isSelected = selectedCardIds.includes(id);
+                const isSelectMode = me.pendingDeckView!.mode === 'SELECT_CARDS';
+                const maxSel = me.pendingDeckView!.maxSelect ?? me.pendingDeckView!.cards.length;
                 return (
                   <div
                     key={id}
                     onMouseEnter={() => setHoveredCard(c)}
                     onMouseLeave={() => setHoveredCard(null)}
+                    onClick={() => {
+                      if (!isSelectMode) return;
+                      setSelectedCardIds((prev) =>
+                        prev.includes(id)
+                          ? prev.filter((x) => x !== id)
+                          : prev.length < maxSel
+                            ? [...prev, id]
+                            : prev
+                      );
+                    }}
                     className={`flex flex-col overflow-hidden rounded-xl border p-2 transition ${
-                      isBottom
-                        ? 'border-amber-500/60 bg-amber-950/20'
-                        : 'border-slate-700 bg-slate-950'
+                      isSelectMode ? 'cursor-pointer ' : ''
+                    }${
+                      isSelectMode && isSelected
+                        ? 'border-[#4fd1c2] bg-[#2f9c8f]/25 ring-2 ring-[#4fd1c2]'
+                        : isBottom
+                          ? 'border-amber-500/60 bg-amber-950/20'
+                          : 'border-slate-700 bg-slate-950'
                     }`}
                   >
                     <div className="mb-1.5 flex items-center justify-between text-[11px] font-bold">
                       <span className="text-[#4fd1c2]">
-                        {isBottom ? '牌庫底' : `#${idx + 1} 牌庫頂`}
+                        {isSelectMode
+                          ? `${c.zone === 'memory' ? '記憶區' : '手牌'} · ${isSelected ? '✓ 已選' : '點擊選擇'}`
+                          : isBottom
+                            ? '牌庫底'
+                            : `#${idx + 1} 牌庫頂`}
                       </span>
-                      <div className="flex gap-1">
-                        <button
-                          disabled={idx === 0}
-                          onClick={() => {
-                            if (idx === 0) return;
-                            setDeckViewOrder((prev) => {
-                              const copy = [...prev];
-                              [copy[idx - 1], copy[idx]] = [copy[idx], copy[idx - 1]];
-                              return copy;
-                            });
-                          }}
-                          className="rounded bg-slate-800 px-1.5 py-0.5 text-slate-200 hover:bg-slate-700 disabled:opacity-30"
-                        >
-                          ←
-                        </button>
-                        <button
-                          disabled={idx === deckViewOrder.length - 1}
-                          onClick={() => {
-                            if (idx === deckViewOrder.length - 1) return;
-                            setDeckViewOrder((prev) => {
-                              const copy = [...prev];
-                              [copy[idx], copy[idx + 1]] = [copy[idx + 1], copy[idx]];
-                              return copy;
-                            });
-                          }}
-                          className="rounded bg-slate-800 px-1.5 py-0.5 text-slate-200 hover:bg-slate-700 disabled:opacity-30"
-                        >
-                          →
-                        </button>
-                      </div>
+                      {!isSelectMode && (
+                        <div className="flex gap-1">
+                          <button
+                            disabled={idx === 0}
+                            onClick={() => {
+                              if (idx === 0) return;
+                              setDeckViewOrder((prev) => {
+                                const copy = [...prev];
+                                [copy[idx - 1], copy[idx]] = [copy[idx], copy[idx - 1]];
+                                return copy;
+                              });
+                            }}
+                            className="rounded bg-slate-800 px-1.5 py-0.5 text-slate-200 hover:bg-slate-700 disabled:opacity-30"
+                          >
+                            ←
+                          </button>
+                          <button
+                            disabled={idx === deckViewOrder.length - 1}
+                            onClick={() => {
+                              if (idx === deckViewOrder.length - 1) return;
+                              setDeckViewOrder((prev) => {
+                                const copy = [...prev];
+                                [copy[idx], copy[idx + 1]] = [copy[idx + 1], copy[idx]];
+                                return copy;
+                              });
+                            }}
+                            className="rounded bg-slate-800 px-1.5 py-0.5 text-slate-200 hover:bg-slate-700 disabled:opacity-30"
+                          >
+                            →
+                          </button>
+                        </div>
+                      )}
                     </div>
                     <div className="aspect-[63/88] w-full overflow-hidden rounded-lg bg-slate-950">
                       {c.imageUrl && (
@@ -1627,8 +1789,11 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
         </div>
       )}
 
-      {/* Hover Enlarged Card Preview (All phases, modals, hand, field) */}
-      <HoverCardPreview card={!modalCard && hoveredCard ? instanceToCardData(hoveredCard) : null} />
+      {/* Hover Enlarged Card Preview (positioned over right sidebar so it never blocks field/hand buttons) */}
+      <HoverCardPreview
+        card={!modalCard && hoveredCard ? instanceToCardData(hoveredCard) : null}
+        positionClassName="right-4 top-20"
+      />
 
       {/* Effects Stack Viewer Modal */}
       {showStackModal && (

@@ -1,0 +1,575 @@
+{
+  "beseeched-fatestone": {
+    "slug": "daunting-panda",
+    "name": "Daunting Panda",
+    "types": [
+      "ALLY"
+    ],
+    "subtypes": [
+      "TAMER",
+      "BEAST",
+      "FATEBOUND",
+      "BEAR"
+    ],
+    "classes": [
+      "TAMER"
+    ],
+    "elements": [
+      "WIND"
+    ],
+    "power": 3,
+    "life": 4,
+    "level": null,
+    "durability": null,
+    "effect": "**Vigor** *(At the beginning of your end phase, wake up this unit.)*",
+    "effectZh": "**Vigor** *(At the beginning of your end phase, wake up this unit.)*",
+    "imageUrl": "https://api.gatcg.com/cards/images/ilpxd1q0vp.jpg"
+  },
+  "coiled-fatestone": {
+    "slug": "serpentine-judicator",
+    "name": "Serpentine Judicator",
+    "types": [
+      "ALLY"
+    ],
+    "subtypes": [
+      "TAMER",
+      "BEAST",
+      "FATEBOUND",
+      "SNAKE"
+    ],
+    "classes": [
+      "TAMER"
+    ],
+    "elements": [
+      "FIRE"
+    ],
+    "power": 3,
+    "life": 3,
+    "level": null,
+    "durability": null,
+    "effect": "Your opponents can't **recover**.",
+    "effectZh": "Your opponents can't **recover**.",
+    "imageUrl": "https://api.gatcg.com/cards/images/koyegh1snb.jpg"
+  },
+  "companion-fatestone": {
+    "slug": "fatebound-caracal",
+    "name": "Fatebound Caracal",
+    "types": [
+      "ALLY"
+    ],
+    "subtypes": [
+      "TAMER",
+      "BEAST",
+      "FATEBOUND",
+      "CAT"
+    ],
+    "classes": [
+      "TAMER"
+    ],
+    "elements": [
+      "NORM"
+    ],
+    "power": 1,
+    "life": 3,
+    "level": null,
+    "durability": null,
+    "effect": "**Intercept** *(Whenever your champion is attacked while this ally is awake, you may redirect that attack to this ally.)*\n\n**Retort 2** *(As long as this ally is retaliating, it gets +2 [POWER].)*",
+    "effectZh": "**Intercept** *(Whenever your champion is attacked while this ally is awake, you may redirect that attack to this ally.)*\n\n**Retort 2** *(As long as this ally is retaliating, it gets +2 [POWER].)*",
+    "imageUrl": "https://api.gatcg.com/cards/images/x8wc254ris.jpg"
+  },
+  "craggy-fatestone": {
+    "slug": "obstinate-cragback",
+    "name": "Obstinate Cragback",
+    "types": [
+      "ALLY"
+    ],
+    "subtypes": [
+      "TAMER",
+      "BEAST",
+      "FATEBOUND",
+      "PANGOLIN"
+    ],
+    "classes": [
+      "TAMER"
+    ],
+    "elements": [
+      "NORM"
+    ],
+    "power": 2,
+    "life": 2,
+    "level": null,
+    "durability": null,
+    "effect": "**Spellshroud** *(Units with **spellshroud** can’t be targeted by Spells.)*\n\nYour opponents can't materialize cards with memory cost 0.",
+    "effectZh": "**Spellshroud** *(Units with **spellshroud** can’t be targeted by Spells.)*\n\nYour opponents can't materialize cards with memory cost 0.",
+    "imageUrl": "https://api.gatcg.com/cards/images/40oe1wf79p.jpg"
+  },
+  "cyclonic-fatestone": {
+    "slug": "windstalker-wolf",
+    "name": "Windstalker Wolf",
+    "types": [
+      "ALLY"
+    ],
+    "subtypes": [
+      "TAMER",
+      "BEAST",
+      "FATEBOUND",
+      "WOLF"
+    ],
+    "classes": [
+      "TAMER"
+    ],
+    "elements": [
+      "WIND"
+    ],
+    "power": 5,
+    "life": 5,
+    "level": null,
+    "durability": null,
+    "effect": "**Pride 5** *(This ally won’t obey you unless your champion is level 5 or higher. You can’t attack with, intercept with, or activate abilities of allies that don’t obey you.)*",
+    "effectZh": "**Pride 5** *(This ally won’t obey you unless your champion is level 5 or higher. You can’t attack with, intercept with, or activate abilities of allies that don’t obey you.)*",
+    "imageUrl": "https://api.gatcg.com/cards/images/z4fr707pbr.jpg"
+  },
+  "fabled-azurite-fatestone": {
+    "slug": "seiryuu-azure-dragon",
+    "name": "Seiryuu, Azure Dragon",
+    "types": [
+      "ALLY"
+    ],
+    "subtypes": [
+      "TAMER",
+      "BEAST",
+      "SHENJU",
+      "FATEBOUND",
+      "DRAGON"
+    ],
+    "classes": [
+      "TAMER"
+    ],
+    "elements": [
+      "ARCANE"
+    ],
+    "power": 4,
+    "life": 12,
+    "level": null,
+    "durability": null,
+    "effect": "**Spellshroud**, **Taunt**\n\n[Guo Jia Bonus] **On Attack:** Choose one— \n • Generate an Arcane Blast card and banish it. As long as it's banished, you may activate it, ignoring its elemental requirements.\n • **Empower X**+2, where **X** is the amount of arcane element cards in your banishment.",
+    "effectZh": "**Spellshroud**, **Taunt**\n\n[Guo Jia Bonus] **On Attack:** Choose one— \n • Generate an Arcane Blast card and banish it. As long as it's banished, you may activate it, ignoring its elemental requirements.\n • **Empower X**+2, where **X** is the amount of arcane element cards in your banishment.",
+    "imageUrl": "https://api.gatcg.com/cards/images/tf5f2n38g0.jpg"
+  },
+  "fabled-emerald-fatestone": {
+    "slug": "byakko-white-tiger",
+    "name": "Byakko, White Tiger",
+    "types": [
+      "ALLY"
+    ],
+    "subtypes": [
+      "TAMER",
+      "BEAST",
+      "SHENJU",
+      "FATEBOUND",
+      "TIGER"
+    ],
+    "classes": [
+      "TAMER"
+    ],
+    "elements": [
+      "WIND"
+    ],
+    "power": 6,
+    "life": 6,
+    "level": null,
+    "durability": null,
+    "effect": "**Spellshroud**, **Vigor**\n\n[Guo Jia Bonus] The first Animal or Beast ally card you activate each turn costs 2 less to activate.\n\n[Guo Jia Bonus] Beast allies you control lose **pride**.",
+    "effectZh": "**Spellshroud**, **Vigor**\n\n[Guo Jia Bonus] The first Animal or Beast ally card you activate each turn costs 2 less to activate.\n\n[Guo Jia Bonus] Beast allies you control lose **pride**.",
+    "imageUrl": "https://api.gatcg.com/cards/images/kkkcxq93ul.jpg"
+  },
+  "fabled-ruby-fatestone": {
+    "slug": "suzaku-vermillion-phoenix",
+    "name": "Suzaku, Vermillion Phoenix",
+    "types": [
+      "ALLY"
+    ],
+    "subtypes": [
+      "TAMER",
+      "BEAST",
+      "SHENJU",
+      "FATEBOUND",
+      "PHOENIX"
+    ],
+    "classes": [
+      "TAMER"
+    ],
+    "elements": [
+      "FIRE"
+    ],
+    "power": 4,
+    "life": 3,
+    "level": null,
+    "durability": null,
+    "effect": "**Spellshroud**\n\n[Guo Jia Bonus] **On Banish**: You may banish three fire element cards from your graveyard. If you do, return CARDNAME to the field transformed. *(It enters as Suzaku, Vermillion Phoenix.)*",
+    "effectZh": "**Spellshroud**\n\n[Guo Jia Bonus] **On Banish**: You may banish three fire element cards from your graveyard. If you do, return CARDNAME to the field transformed. *(It enters as Suzaku, Vermillion Phoenix.)*",
+    "imageUrl": "https://api.gatcg.com/cards/images/42mdt7ge5d.jpg"
+  },
+  "fabled-sapphire-fatestone": {
+    "slug": "genbu-black-tortoise",
+    "name": "Genbu, Black Tortoise",
+    "types": [
+      "ALLY"
+    ],
+    "subtypes": [
+      "TAMER",
+      "BEAST",
+      "SHENJU",
+      "FATEBOUND",
+      "TURTLE"
+    ],
+    "classes": [
+      "TAMER"
+    ],
+    "elements": [
+      "WATER"
+    ],
+    "power": 3,
+    "life": 9,
+    "level": null,
+    "durability": null,
+    "effect": "**Spellshroud**, **Taunt**\n\n[Guo Jia Bonus] (3): CARDNAME gets +**X** [LIFE] until end of turn, where **X** is the amount of water element cards in your graveyard. Activate this ability only once per turn.",
+    "effectZh": "**Spellshroud**, **Taunt**\n\n[Guo Jia Bonus] (3): CARDNAME gets +**X** [LIFE] until end of turn, where **X** is the amount of water element cards in your graveyard. Activate this ability only once per turn.",
+    "imageUrl": "https://api.gatcg.com/cards/images/k8bwlx70qj.jpg"
+  },
+  "fatestone-of-balance": {
+    "slug": "woodland-shoats",
+    "name": "Woodland Shoats",
+    "types": [
+      "ALLY"
+    ],
+    "subtypes": [
+      "TAMER",
+      "BEAST",
+      "FATEBOUND",
+      "BOAR"
+    ],
+    "classes": [
+      "TAMER"
+    ],
+    "elements": [
+      "NORM"
+    ],
+    "power": 3,
+    "life": 3,
+    "level": null,
+    "durability": null,
+    "effect": "**Steadfast** *(This ally can retaliate while rested and doesn't rest to do so.)*",
+    "effectZh": "**Steadfast** *(This ally can retaliate while rested and doesn't rest to do so.)*",
+    "imageUrl": "https://api.gatcg.com/cards/images/0qmwwihhn2.jpg"
+  },
+  "fatestone-of-heaven": {
+    "slug": "heavenly-drake",
+    "name": "Heavenly Drake",
+    "types": [
+      "ALLY"
+    ],
+    "subtypes": [
+      "TAMER",
+      "BEAST",
+      "FATEBOUND",
+      "DRAGON"
+    ],
+    "classes": [
+      "TAMER"
+    ],
+    "elements": [
+      "LUXEM"
+    ],
+    "power": 3,
+    "life": 3,
+    "level": null,
+    "durability": null,
+    "effect": "**Spellshroud** *(Units with **spellshroud** can’t be targeted by Spells.)*\n\n**Vigor** *(At the beginning of your end phase, wake up Heavenly Drake.)*\n\n**On Death**: **Recover 3**.",
+    "effectZh": "**Spellshroud** *(Units with **spellshroud** can’t be targeted by Spells.)*\n\n**Vigor** *(At the beginning of your end phase, wake up Heavenly Drake.)*\n\n**On Death**: **Recover 3**.",
+    "imageUrl": "https://api.gatcg.com/cards/images/jej8y91lkg.jpg"
+  },
+  "fatestone-of-progress": {
+    "slug": "airborne-squirrel",
+    "name": "Airborne Squirrel",
+    "types": [
+      "ALLY"
+    ],
+    "subtypes": [
+      "TAMER",
+      "BEAST",
+      "FATEBOUND",
+      "SQUIRREL"
+    ],
+    "classes": [
+      "TAMER"
+    ],
+    "elements": [
+      "NORM"
+    ],
+    "power": 2,
+    "life": 3,
+    "level": null,
+    "durability": null,
+    "effect": null,
+    "effectZh": null,
+    "imageUrl": "https://api.gatcg.com/cards/images/d3e311f211.jpg"
+  },
+  "fatestone-of-revelations": {
+    "slug": "young-wyrmling",
+    "name": "Young Wyrmling",
+    "types": [
+      "ALLY"
+    ],
+    "subtypes": [
+      "TAMER",
+      "BEAST",
+      "FATEBOUND",
+      "DRAGON"
+    ],
+    "classes": [
+      "TAMER"
+    ],
+    "elements": [
+      "NORM"
+    ],
+    "power": 2,
+    "life": 2,
+    "level": null,
+    "durability": null,
+    "effect": null,
+    "effectZh": null,
+    "imageUrl": "https://api.gatcg.com/cards/images/k98b6icmw9.jpg"
+  },
+  "fatestone-of-unrelenting": {
+    "slug": "cheetah-of-bound-fury",
+    "name": "Cheetah of Bound Fury",
+    "types": [
+      "ALLY"
+    ],
+    "subtypes": [
+      "TAMER",
+      "BEAST",
+      "FATEBOUND",
+      "CAT"
+    ],
+    "classes": [
+      "TAMER"
+    ],
+    "elements": [
+      "FIRE"
+    ],
+    "power": 2,
+    "life": 1,
+    "level": null,
+    "durability": null,
+    "effect": "**On Hit**: You may banish Cheetah of Bound Fury, then return it to the field under its owner's control. *(It enters the field as Fatestone of Unrelenting.)*",
+    "effectZh": "**On Hit**: You may banish Cheetah of Bound Fury, then return it to the field under its owner's control. *(It enters the field as Fatestone of Unrelenting.)*",
+    "imageUrl": "https://api.gatcg.com/cards/images/vvfwwa13y9.jpg"
+  },
+  "fluvial-fatestone": {
+    "slug": "mocking-otter",
+    "name": "Mocking Otter",
+    "types": [
+      "ALLY"
+    ],
+    "subtypes": [
+      "TAMER",
+      "BEAST",
+      "FATEBOUND",
+      "OTTER"
+    ],
+    "classes": [
+      "TAMER"
+    ],
+    "elements": [
+      "WATER"
+    ],
+    "power": 1,
+    "life": 2,
+    "level": null,
+    "durability": null,
+    "effect": "**Taunt** *(While awake, this ally must be targeted before other units you control during your opponents' attack declarations if able.)*\n\n**Retort 2** *(As long as this ally is retaliating, it gets +2 [POWER].)*",
+    "effectZh": "**Taunt** *(While awake, this ally must be targeted before other units you control during your opponents' attack declarations if able.)*\n\n**Retort 2** *(As long as this ally is retaliating, it gets +2 [POWER].)*",
+    "imageUrl": "https://api.gatcg.com/cards/images/84oyeld6dn.jpg"
+  },
+  "huaji-of-heavens-rise": {
+    "slug": "huaji-of-abyssal-fall",
+    "name": "Huaji of Abyssal Fall",
+    "types": [
+      "REGALIA",
+      "WEAPON"
+    ],
+    "subtypes": [
+      "WARRIOR",
+      "POLEARM"
+    ],
+    "classes": [
+      "WARRIOR"
+    ],
+    "elements": [
+      "EXIA"
+    ],
+    "power": 3,
+    "life": null,
+    "level": null,
+    "durability": null,
+    "effect": "[Class Bonus] Unique Warrior allies you control can attack using this weapon.\n\n**On Attack:** You may have CARDNAME deal 10 unpreventable damage to the attacker. If you do, this attack gets +3 [POWER].",
+    "effectZh": "[Class Bonus] Unique Warrior allies you control can attack using this weapon.\n\n**On Attack:** You may have CARDNAME deal 10 unpreventable damage to the attacker. If you do, this attack gets +3 [POWER].",
+    "imageUrl": "https://api.gatcg.com/cards/images/ntnm81369o.jpg"
+  },
+  "idle-fatestone": {
+    "slug": "bolstered-boar",
+    "name": "Bolstered Boar",
+    "types": [
+      "ALLY"
+    ],
+    "subtypes": [
+      "TAMER",
+      "BEAST",
+      "FATEBOUND",
+      "BOAR"
+    ],
+    "classes": [
+      "TAMER"
+    ],
+    "elements": [
+      "NORM"
+    ],
+    "power": 0,
+    "life": 2,
+    "level": null,
+    "durability": null,
+    "effect": "As long as Bolstered Boar has two or more **buff** counters on it, it has **steadfast**, **taunt**, **vigor**, and **retort 2**.",
+    "effectZh": "As long as Bolstered Boar has two or more **buff** counters on it, it has **steadfast**, **taunt**, **vigor**, and **retort 2**.",
+    "imageUrl": "https://api.gatcg.com/cards/images/0v8zzzb83i.jpg"
+  },
+  "lavaplume-fatestone": {
+    "slug": "firebird-trailblazer",
+    "name": "Firebird Trailblazer",
+    "types": [
+      "ALLY"
+    ],
+    "subtypes": [
+      "TAMER",
+      "BEAST",
+      "FATEBOUND",
+      "BIRD"
+    ],
+    "classes": [
+      "TAMER"
+    ],
+    "elements": [
+      "FIRE"
+    ],
+    "power": 2,
+    "life": 2,
+    "level": null,
+    "durability": null,
+    "effect": "**On Attack**: You may discard a card. If you do, draw a card.",
+    "effectZh": "**On Attack**: You may discard a card. If you do, draw a card.",
+    "imageUrl": "https://api.gatcg.com/cards/images/ouj0b2l3gl.jpg"
+  },
+  "lu-bu-indomitable-titan": {
+    "slug": "lu-bu-wrath-incarnate",
+    "name": "Lu Bu, Wrath Incarnate",
+    "types": [
+      "CHAMPION"
+    ],
+    "subtypes": [
+      "WARRIOR",
+      "HUMAN"
+    ],
+    "classes": [
+      "WARRIOR"
+    ],
+    "elements": [
+      "EXIA"
+    ],
+    "power": 8,
+    "life": 32,
+    "level": 4,
+    "durability": null,
+    "effect": "**Vigor**\n\nOther champions get -3 level and all allies get -3 [POWER].\n\n**On Ally Kill**: Deal **X** unpreventable damage to each other champion where **X** is the killed ally's power stat plus its life stat.",
+    "effectZh": "**Vigor**\n\nOther champions get -3 level and all allies get -3 [POWER].\n\n**On Ally Kill**: Deal **X** unpreventable damage to each other champion where **X** is the killed ally's power stat plus its life stat.",
+    "imageUrl": "https://api.gatcg.com/cards/images/pkp61yhi4k.jpg"
+  },
+  "pelagic-fatestone": {
+    "slug": "slick-torrentrider",
+    "name": "Slick Torrentrider",
+    "types": [
+      "ALLY"
+    ],
+    "subtypes": [
+      "TAMER",
+      "BEAST",
+      "FATEBOUND",
+      "DOLPHIN"
+    ],
+    "classes": [
+      "TAMER"
+    ],
+    "elements": [
+      "WATER"
+    ],
+    "power": 0,
+    "life": 3,
+    "level": null,
+    "durability": null,
+    "effect": "At the beginning of your recollection phase, put the top card of your deck into your graveyard.",
+    "effectZh": "At the beginning of your recollection phase, put the top card of your deck into your graveyard.",
+    "imageUrl": "https://api.gatcg.com/cards/images/u4q9qrmpef.jpg"
+  },
+  "submerged-fatestone": {
+    "slug": "commanding-sea-titan",
+    "name": "Commanding Sea Titan",
+    "types": [
+      "ALLY"
+    ],
+    "subtypes": [
+      "TAMER",
+      "BEAST",
+      "FATEBOUND",
+      "WHALE"
+    ],
+    "classes": [
+      "TAMER"
+    ],
+    "elements": [
+      "WATER"
+    ],
+    "power": 1,
+    "life": 5,
+    "level": null,
+    "durability": null,
+    "effect": "Champions you don't control get -1 level.\n\n**Taunt** *(While awake, this ally must be targeted before other units you control during your opponents' attack declarations if able.)*",
+    "effectZh": "Champions you don't control get -1 level.\n\n**Taunt** *(While awake, this ally must be targeted before other units you control during your opponents' attack declarations if able.)*",
+    "imageUrl": "https://api.gatcg.com/cards/images/y5e4a8a23l.jpg"
+  },
+  "wildgrowth-fatestone": {
+    "slug": "elder-mandrill",
+    "name": "Elder Mandrill",
+    "types": [
+      "ALLY"
+    ],
+    "subtypes": [
+      "TAMER",
+      "BEAST",
+      "FATEBOUND",
+      "MONKEY"
+    ],
+    "classes": [
+      "TAMER"
+    ],
+    "elements": [
+      "WIND"
+    ],
+    "power": 1,
+    "life": 1,
+    "level": null,
+    "durability": null,
+    "effect": null,
+    "effectZh": null,
+    "imageUrl": "https://api.gatcg.com/cards/images/wu20yoje86.jpg"
+  }
+}
