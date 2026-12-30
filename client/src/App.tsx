@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
-import { Swords, Layers, Trophy, Ban, BookOpen } from 'lucide-react';
+import { Swords, Layers, Trophy, Ban, BookOpen, Smartphone, Monitor } from 'lucide-react';
 import type { DeckList } from './types';
 import { Lobby } from './components/Lobby';
 import { DeckBuilder } from './components/DeckBuilder';
 import { Battlefield } from './components/Battlefield';
 import { TopDecksView, BanlistView, KeywordsView } from './components/TcgtwPanels';
+import { useDeviceMode } from './hooks/useDeviceMode';
 
 const STORAGE_DECKS_KEY = 'ga_sim_saved_decks';
 const STORAGE_PLAYER_ID = 'ga_sim_player_id';
@@ -22,6 +23,7 @@ function getOrCreatePlayerId(): string {
 type NavTab = 'lobby' | 'deck' | 'topdecks' | 'banlist' | 'keywords';
 
 export function App() {
+  const { isMobile, setMode } = useDeviceMode();
   const [tab, setTab] = useState<NavTab>('lobby');
   const [activeRoomId, setActiveRoomId] = useState<string | null>(null);
   const [editingDeck, setEditingDeck] = useState<DeckList | null>(null);
@@ -98,24 +100,54 @@ export function App() {
   ];
 
   return (
-    <div className="min-h-screen bg-[#0b1226] text-slate-100">
-      {/* tcgtw.com/ga 風格頂部導覽列 */}
-      <header className="flex h-16 items-center justify-between border-b border-[#2f9c8f]/30 bg-[#111b38] px-6">
-        <div className="flex items-center gap-3">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#2f9c8f]/20 text-[#4fd1c2] border border-[#2f9c8f]/40 font-extrabold text-sm">
-            GA
+    <div className="min-h-screen overflow-x-hidden bg-[#0b1226] text-slate-100">
+      {/* tcgtw.com/ga 風格頂部導覽列（自動適配手機 / 電腦版） */}
+      <header
+        className={`border-b border-[#2f9c8f]/30 bg-[#111b38] ${
+          isMobile ? 'flex flex-col gap-2 px-3 py-2.5' : 'flex h-16 items-center justify-between px-6'
+        }`}
+      >
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-[#2f9c8f]/40 bg-[#2f9c8f]/20 text-xs font-extrabold text-[#4fd1c2] sm:h-9 sm:w-9 sm:text-sm">
+              GA
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="text-sm font-extrabold tracking-wide text-[#4fd1c2] sm:text-base">
+                Grand Archive TCG
+              </span>
+              {!isMobile && (
+                <span className="rounded bg-slate-800 px-2 py-0.5 text-[10px] text-slate-300">
+                  繁中圖鑑 · 線上對戰模擬器
+                </span>
+              )}
+            </div>
           </div>
-          <div>
-            <span className="text-base font-extrabold tracking-wide text-[#4fd1c2]">
-              Grand Archive TCG
-            </span>
-            <span className="ml-2 rounded bg-slate-800 px-2 py-0.5 text-[10px] text-slate-300">
-              繁中圖鑑 · 線上對戰模擬器
-            </span>
-          </div>
+
+          <button
+            onClick={() => setMode(isMobile ? 'desktop' : 'mobile')}
+            title="切換手機版 / 電腦版介面"
+            className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-700 bg-slate-800/80 px-2 py-1 text-[11px] font-semibold text-slate-200 hover:bg-slate-700"
+          >
+            {isMobile ? (
+              <>
+                <Smartphone className="h-3.5 w-3.5 text-[#4fd1c2]" />
+                <span>手機版</span>
+              </>
+            ) : (
+              <>
+                <Monitor className="h-3.5 w-3.5 text-sky-300" />
+                <span>電腦版</span>
+              </>
+            )}
+          </button>
         </div>
 
-        <nav className="flex flex-wrap items-center gap-1.5">
+        <nav
+          className={`flex items-center gap-1.5 ${
+            isMobile ? 'overflow-x-auto pb-0.5' : 'flex-wrap'
+          }`}
+        >
           {navItems.map((item) => {
             const Icon = item.icon;
             const active = !activeRoomId && tab === item.id;
@@ -126,7 +158,7 @@ export function App() {
                   setActiveRoomId(null);
                   setTab(item.id);
                 }}
-                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition sm:px-3 ${
                   active
                     ? 'bg-[#2f9c8f] text-white'
                     : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
@@ -148,6 +180,7 @@ export function App() {
           starterDecks={starterDecks}
           top8Decks={top8Decks}
           savedDecks={savedDecks}
+          isMobile={isMobile}
           onLeaveRoom={() => setActiveRoomId(null)}
         />
       ) : tab === 'lobby' ? (

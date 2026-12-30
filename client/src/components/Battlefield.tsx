@@ -29,6 +29,7 @@ interface BattlefieldProps {
   starterDecks: DeckList[];
   top8Decks?: DeckList[];
   savedDecks: DeckList[];
+  isMobile?: boolean;
   onLeaveRoom: () => void;
 }
 
@@ -140,6 +141,7 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
   starterDecks,
   top8Decks = [],
   savedDecks,
+  isMobile = false,
   onLeaveRoom,
 }) => {
   const wsRef = useRef<WebSocket | null>(null);
@@ -160,6 +162,7 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
     ownerName: string;
   } | null>(null);
   const [showFullLog, setShowFullLog] = useState(false);
+  const [showMobileInspector, setShowMobileInspector] = useState(false);
   const [showStackModal, setShowStackModal] = useState(false);
   const [peekingBoard, setPeekingBoard] = useState(false);
   const [deckViewOrder, setDeckViewOrder] = useState<string[]>([]);
@@ -597,7 +600,7 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
             setAttackingSourceId(null);
           }
         }}
-        className={`relative flex w-28 shrink-0 cursor-pointer flex-col overflow-hidden rounded-lg border transition ${
+        className={`relative flex ${isMobile ? 'w-24' : 'w-28'} shrink-0 cursor-pointer flex-col overflow-hidden rounded-lg border transition ${
           unit.rested ? 'rotate-2 opacity-80 border-slate-600' : 'border-slate-700'
         } ${
           isTargetableForAttack
@@ -734,9 +737,19 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
   };
 
   return (
-    <div className="grid min-h-[calc(100vh-64px)] grid-cols-1 gap-2 p-2 lg:h-[calc(100vh-64px)] lg:grid-cols-12">
-      {/* Main Board (9 cols) */}
-      <div className="flex flex-col justify-between gap-2 overflow-y-auto rounded-xl border border-slate-800 bg-slate-900/50 p-2.5 lg:col-span-9">
+    <div
+      className={
+        isMobile
+          ? 'flex flex-col gap-2 p-1.5 pb-20'
+          : 'grid min-h-[calc(100vh-64px)] grid-cols-1 gap-2 p-2 lg:h-[calc(100vh-64px)] lg:grid-cols-12'
+      }
+    >
+      {/* Main Board (9 cols on desktop, full width stack on mobile) */}
+      <div
+        className={`flex flex-col justify-between gap-2 rounded-xl border border-slate-800 bg-slate-900/50 ${
+          isMobile ? 'p-2' : 'overflow-y-auto p-2.5 lg:col-span-9'
+        }`}
+      >
         {errorMsg && (
           <div className="rounded-lg border border-rose-500/50 bg-rose-500/20 px-3 py-1.5 text-xs text-rose-200">
             {errorMsg}
@@ -1057,38 +1070,88 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
         )}
       </div>
 
-      {/* Right Sidebar: Enlarged Card Inspector + Compact Battle Log (3 cols) */}
-      <div className="flex flex-col gap-2 overflow-hidden lg:col-span-3">
-        <div className="min-h-0 flex-1 overflow-hidden">
-          <CardInspector card={inspectedCard} />
-        </div>
-        <div className="flex h-28 shrink-0 flex-col overflow-hidden rounded-xl border border-slate-800 bg-slate-900/80 p-2.5">
-          <div className="mb-1 flex items-center justify-between text-xs font-bold text-slate-300">
-            <span className="flex items-center gap-1.5">
-              <Shield className="h-3.5 w-3.5 text-[#4fd1c2]" />
-              對戰紀錄 ({gameState.logs.length})
-            </span>
-            <div className="flex items-center gap-2">
-              <button
-                onClick={() => setShowFullLog(true)}
-                className="rounded bg-slate-800 px-2 py-0.5 text-[10px] text-[#4fd1c2] hover:bg-slate-700"
+      {/* Right Sidebar: Desktop Inspector + Log, or Mobile Bottom Action Bar + Drawer */}
+      {isMobile ? (
+        <>
+          <div className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-around gap-2 border-t border-slate-800 bg-[#111b38]/95 px-3 py-2 backdrop-blur-md">
+            <button
+              onClick={() => setShowMobileInspector(true)}
+              className="flex-1 rounded-lg border border-[#4fd1c2]/40 bg-[#2f9c8f]/20 py-2 text-xs font-bold text-[#4fd1c2]"
+            >
+              🔍 卡牌詳情{inspectedCard ? ` (${inspectedCard.translation?.nameZh || inspectedCard.name})` : ''}
+            </button>
+            <button
+              onClick={() => setShowFullLog(true)}
+              className="rounded-lg border border-slate-700 bg-slate-800/90 px-3 py-2 text-xs font-bold text-slate-200"
+            >
+              📜 紀錄 ({gameState.logs.length})
+            </button>
+            <button
+              onClick={onLeaveRoom}
+              className="rounded-lg border border-rose-500/40 bg-rose-500/15 px-3 py-2 text-xs font-bold text-rose-300"
+            >
+              離開
+            </button>
+          </div>
+
+          {showMobileInspector && (
+            <div
+              onClick={() => setShowMobileInspector(false)}
+              className="fixed inset-0 z-40 flex items-end bg-black/75"
+            >
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className="flex max-h-[85vh] w-full flex-col overflow-hidden rounded-t-2xl border-t border-[#4fd1c2]/50 bg-[#111b38] p-3"
               >
-                放大紀錄
-              </button>
-              <button onClick={onLeaveRoom} className="text-[11px] text-rose-400 hover:underline">
-                離開
-              </button>
+                <div className="mb-2 flex items-center justify-between border-b border-slate-800 pb-2">
+                  <span className="text-sm font-bold text-[#4fd1c2]">卡牌詳情</span>
+                  <button
+                    onClick={() => setShowMobileInspector(false)}
+                    className="rounded-lg bg-slate-800 px-3 py-1 text-xs text-slate-200"
+                  >
+                    關閉
+                  </button>
+                </div>
+                <div className="min-h-0 flex-1 overflow-y-auto">
+                  <CardInspector card={inspectedCard} />
+                </div>
+              </div>
+            </div>
+          )}
+        </>
+      ) : (
+        <div className="flex flex-col gap-2 overflow-hidden lg:col-span-3">
+          <div className="min-h-0 flex-1 overflow-hidden">
+            <CardInspector card={inspectedCard} />
+          </div>
+          <div className="flex h-28 shrink-0 flex-col overflow-hidden rounded-xl border border-slate-800 bg-slate-900/80 p-2.5">
+            <div className="mb-1 flex items-center justify-between text-xs font-bold text-slate-300">
+              <span className="flex items-center gap-1.5">
+                <Shield className="h-3.5 w-3.5 text-[#4fd1c2]" />
+                對戰紀錄 ({gameState.logs.length})
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => setShowFullLog(true)}
+                  className="rounded bg-slate-800 px-2 py-0.5 text-[10px] text-[#4fd1c2] hover:bg-slate-700"
+                >
+                  放大紀錄
+                </button>
+                <button onClick={onLeaveRoom} className="text-[11px] text-rose-400 hover:underline">
+                  離開
+                </button>
+              </div>
+            </div>
+            <div className="flex-1 space-y-1 overflow-y-auto pr-1 text-[11px]">
+              {gameState.logs.slice(0, 6).map((log) => (
+                <div key={log.id} className="truncate rounded bg-slate-950/70 px-2 py-0.5 text-slate-300">
+                  {log.textZh}
+                </div>
+              ))}
             </div>
           </div>
-          <div className="flex-1 space-y-1 overflow-y-auto pr-1 text-[11px]">
-            {gameState.logs.slice(0, 6).map((log) => (
-              <div key={log.id} className="truncate rounded bg-slate-950/70 px-2 py-0.5 text-slate-300">
-                {log.textZh}
-              </div>
-            ))}
-          </div>
         </div>
-      </div>
+      )}
 
       {/* Turn Change & Dice Roll Banner */}
       {turnBanner && (
@@ -1789,11 +1852,13 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
         </div>
       )}
 
-      {/* Hover Enlarged Card Preview (positioned over right sidebar so it never blocks field/hand buttons) */}
-      <HoverCardPreview
-        card={!modalCard && hoveredCard ? instanceToCardData(hoveredCard) : null}
-        positionClassName="right-4 top-20"
-      />
+      {/* Hover Enlarged Card Preview (desktop only, positioned over right sidebar so it never blocks field/hand buttons) */}
+      {!isMobile && (
+        <HoverCardPreview
+          card={!modalCard && hoveredCard ? instanceToCardData(hoveredCard) : null}
+          positionClassName="right-4 top-20"
+        />
+      )}
 
       {/* Effects Stack Viewer Modal */}
       {showStackModal && (
