@@ -160,6 +160,7 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
     ownerName: string;
   } | null>(null);
   const [showFullLog, setShowFullLog] = useState(false);
+  const [showStackModal, setShowStackModal] = useState(false);
   const [peekingBoard, setPeekingBoard] = useState(false);
   const [deckViewOrder, setDeckViewOrder] = useState<string[]>([]);
   const [deckViewBottomIds, setDeckViewBottomIds] = useState<string[]>([]);
@@ -755,9 +756,47 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
 
           <div className="flex items-center gap-2">
             {gameState.stack.length > 0 && (
-              <div className="flex items-center gap-1.5 rounded-lg border border-purple-500/40 bg-purple-950/30 px-2.5 py-1 text-xs text-purple-200">
-                <Layers className="h-3.5 w-3.5" />
-                堆疊 ({gameState.stack.length}): {gameState.stack[gameState.stack.length - 1].nameZh}
+              <div className="flex items-center gap-1.5 rounded-lg border border-purple-500/50 bg-purple-950/40 px-2.5 py-1 text-xs text-purple-200">
+                <button
+                  onClick={() => setShowStackModal(true)}
+                  className="inline-flex items-center gap-1 font-bold text-purple-200 hover:text-white"
+                  title="點擊檢視完整堆疊內容"
+                >
+                  <Layers className="h-3.5 w-3.5 text-purple-300" />
+                  檢視堆疊 ({gameState.stack.length})
+                </button>
+                <div className="flex items-center gap-1">
+                  {[...gameState.stack].reverse().map((item, idx) => (
+                    <div
+                      key={item.id}
+                      onMouseEnter={() => item.cardSnapshot && setHoveredCard(item.cardSnapshot)}
+                      onMouseLeave={() => setHoveredCard(null)}
+                      onClick={() => {
+                        if (item.cardSnapshot) {
+                          const cd = instanceToCardData(item.cardSnapshot);
+                          setInspectedCard(cd);
+                          setModalCard(cd);
+                        } else {
+                          setShowStackModal(true);
+                        }
+                      }}
+                      title={`${idx === 0 ? '[下一個結算] ' : ''}${item.nameZh || item.name}（點擊放大）`}
+                      className="relative h-8 w-6 cursor-pointer overflow-hidden rounded border border-purple-400/60 bg-slate-950 hover:border-[#4fd1c2]"
+                    >
+                      {item.cardSnapshot?.imageUrl ? (
+                        <img
+                          src={item.cardSnapshot.imageUrl}
+                          alt={item.name}
+                          className="h-full w-full object-contain"
+                        />
+                      ) : (
+                        <span className="flex h-full items-center justify-center text-[8px]">
+                          #{idx + 1}
+                        </span>
+                      )}
+                    </div>
+                  ))}
+                </div>
               </div>
             )}
 
@@ -1558,6 +1597,86 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
 
       {/* Hover Enlarged Card Preview (All phases, modals, hand, field) */}
       <HoverCardPreview card={!modalCard && hoveredCard ? instanceToCardData(hoveredCard) : null} />
+
+      {/* Effects Stack Viewer Modal */}
+      {showStackModal && (
+        <div
+          onClick={() => setShowStackModal(false)}
+          className="fixed inset-0 z-40 flex items-center justify-center bg-black/80 p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="flex max-h-[85vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-purple-500/50 bg-[#111b38] shadow-2xl"
+          >
+            <div className="flex items-center justify-between border-b border-slate-800 px-5 py-3">
+              <div>
+                <h3 className="flex items-center gap-2 text-base font-bold text-purple-300">
+                  <Layers className="h-4 w-4" />
+                  效果堆疊 (Effects Stack · {gameState.stack.length})
+                </h3>
+                <p className="text-xs text-slate-400">
+                  依後進先出（LIFO）順序結算，#1 為下一個結算效果；點擊卡牌可放大檢視與切換版本
+                </p>
+              </div>
+              <button
+                onClick={() => setShowStackModal(false)}
+                className="rounded-lg bg-slate-800 p-1.5 text-slate-300 hover:bg-slate-700"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="flex-1 overflow-y-auto p-4">
+              {gameState.stack.length === 0 ? (
+                <div className="py-12 text-center text-sm text-slate-400">目前堆疊為空</div>
+              ) : (
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                  {[...gameState.stack].reverse().map((item, idx) => (
+                    <div
+                      key={item.id}
+                      onMouseEnter={() => item.cardSnapshot && setHoveredCard(item.cardSnapshot)}
+                      onMouseLeave={() => setHoveredCard(null)}
+                      onClick={() => {
+                        if (item.cardSnapshot) {
+                          const cd = instanceToCardData(item.cardSnapshot);
+                          setInspectedCard(cd);
+                          setModalCard(cd);
+                        }
+                      }}
+                      className="group flex cursor-pointer flex-col overflow-hidden rounded-xl border border-purple-500/40 bg-slate-950 p-2 hover:border-[#4fd1c2]"
+                    >
+                      <div className="mb-1 flex items-center justify-between text-[11px] font-bold">
+                        <span className="rounded bg-purple-600/80 px-1.5 py-0.5 text-white">
+                          #{idx + 1} {idx === 0 ? '下一個結算' : ''}
+                        </span>
+                        <span className="text-slate-400">{item.kind}</span>
+                      </div>
+                      <div className="aspect-[63/88] w-full overflow-hidden rounded-lg bg-slate-950">
+                        {item.cardSnapshot?.imageUrl ? (
+                          <img
+                            src={item.cardSnapshot.imageUrl}
+                            alt={item.name}
+                            className="h-full w-full object-contain transition group-hover:scale-105"
+                          />
+                        ) : (
+                          <div className="flex h-full items-center justify-center p-2 text-center text-xs text-slate-400">
+                            {item.name}
+                          </div>
+                        )}
+                      </div>
+                      <div className="mt-1.5 truncate text-xs font-bold text-slate-100">
+                        {item.nameZh || item.name}
+                      </div>
+                      <div className="mt-0.5 line-clamp-2 text-[10px] text-slate-300">
+                        {item.descriptionZh}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Full Battle Log Modal */}
       {showFullLog && (

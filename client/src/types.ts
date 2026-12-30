@@ -120,6 +120,7 @@ export interface StackItem {
   targetIds: string[];
   description: string;
   descriptionZh: string;
+  cardSnapshot?: CardInstance;
 }
 
 export interface CombatState {

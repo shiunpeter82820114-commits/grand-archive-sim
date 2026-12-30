@@ -925,6 +925,7 @@ export class GameEngine {
       targetIds,
       description: `${player.name} plays ${played.name}`,
       descriptionZh: `${player.name} 打出 ${played.nameZh}`,
+      cardSnapshot: played,
       payload: { card: played },
     };
 
@@ -1016,6 +1017,7 @@ export class GameEngine {
       targetIds: [],
       description: `${player.name} materializes ${matCard.name}`,
       descriptionZh: `${player.name} 物質化 ${matCard.nameZh}`,
+      cardSnapshot: matCard,
       payload: { card: matCard },
     };
 
@@ -1165,6 +1167,7 @@ export class GameEngine {
       targetIds,
       description: `${player.name} activates ${card.name}: ${ability.label}`,
       descriptionZh: `${player.name} 發動 ${card.nameZh} 的效果`,
+      cardSnapshot: card,
       payload: { effectClause: ability.effectClause },
     };
 

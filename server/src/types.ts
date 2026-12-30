@@ -123,6 +123,7 @@ export interface StackItem {
   targetIds: string[];
   description: string;
   descriptionZh: string;
+  cardSnapshot?: CardInstance;
   payload?: Record<string, unknown>;
 }
 
