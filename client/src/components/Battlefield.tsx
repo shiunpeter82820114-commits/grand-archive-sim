@@ -711,7 +711,17 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
               </span>
               <div className="flex flex-wrap gap-2">
                 <span>手牌: {opp.hand.length}</span>
-                <span>記憶區: {opp.memory.length}</span>
+                <button
+                  onClick={() =>
+                    setViewingZone({
+                      title: `${opp.name} 的記憶區（面朝下蓋牌）`,
+                      cards: opp.memory,
+                    })
+                  }
+                  className="rounded bg-slate-900 px-2 py-0.5 text-slate-300 hover:bg-slate-800 hover:text-white"
+                >
+                  記憶區 (蓋牌): {opp.memory.length}
+                </button>
                 <span>主牌庫: {opp.mainDeck.length}</span>
                 <span>物質牌庫: {opp.materialDeck.length}</span>
                 <button
@@ -1069,7 +1079,12 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
                       className="group flex cursor-pointer flex-col overflow-hidden rounded-xl border border-slate-700 bg-slate-950 hover:border-[#4fd1c2]"
                     >
                       <div className="aspect-[63/88] w-full overflow-hidden bg-slate-950">
-                        {c.imageUrl ? (
+                        {c.slug === 'face-down' ? (
+                          <div className="flex h-full flex-col items-center justify-center border-2 border-dashed border-slate-700 bg-gradient-to-br from-[#162244] to-[#0b1226] p-2 text-center">
+                            <span className="text-lg font-extrabold text-[#4fd1c2]/60">GA</span>
+                            <span className="mt-1 text-[10px] text-slate-400">蓋牌（不可檢視）</span>
+                          </div>
+                        ) : c.imageUrl ? (
                           <img
                             src={c.imageUrl}
                             alt={c.name}

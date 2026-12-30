@@ -1,6 +1,6 @@
 import { v4 as uuid } from 'uuid';
 import type { WebSocket } from 'ws';
-import type { DeckList, GameState, RoomSummary } from '../types.js';
+import type { CardInstance, DeckList, GameState, RoomSummary } from '../types.js';
 import { STARTER_DECKS } from '../data/starterDecks.js';
 import { cardCatalog } from './cardCatalog.js';
 import { tcgtwData } from './tcgtwData.js';
@@ -49,27 +49,72 @@ class RoomManager {
     }
   }
 
+  private maskCard(c: CardInstance): CardInstance {
+    return {
+      ...c,
+      slug: 'face-down',
+      name: 'Face-down Card',
+      nameZh: '蓋牌（無法檢視）',
+      types: [],
+      subtypes: [],
+      classes: [],
+      elements: [],
+      costMemory: null,
+      costReserve: null,
+      power: null,
+      life: null,
+      level: null,
+      durability: null,
+      speed: false,
+      effect: null,
+      effectZh: '此牌為對手的隱藏區域蓋牌（規則上覆蓋放置，不可檢視）。',
+      imageUrl: '',
+    };
+  }
+
+  private sanitizeGameStateForPlayer(state: GameState | null, viewerId: string): GameState | null {
+    if (!state) return null;
+    const cloned = structuredClone(state);
+    for (const pid of cloned.playerOrder) {
+      if (pid === viewerId) continue;
+      const opp = cloned.players[pid];
+      if (!opp) continue;
+      opp.hand = opp.hand.map((c) => this.maskCard(c));
+      opp.memory = opp.memory.map((c) => this.maskCard(c));
+      opp.mainDeck = opp.mainDeck.map((c) => this.maskCard(c));
+      if (opp.pendingDeckView) {
+        opp.pendingDeckView = {
+          ...opp.pendingDeckView,
+          cards: opp.pendingDeckView.cards.map((c) => this.maskCard(c)),
+        };
+      }
+    }
+    return cloned;
+  }
+
   broadcastRoom(room: Room): void {
-    const payload = JSON.stringify({
-      type: 'ROOM_STATE',
-      room: {
-        id: room.id,
-        name: room.name,
-        hasPassword: Boolean(room.password),
-        status: room.status,
-        seats: room.seats.map((s) => ({
-          playerId: s.playerId,
-          name: s.name,
-          ready: s.ready,
-          deckName: s.deck.name,
-          isBot: Boolean(s.isBot),
-        })),
-      },
-      gameState: room.gameState,
-    });
-    for (const ws of room.sockets.values()) {
+    const roomMeta = {
+      id: room.id,
+      name: room.name,
+      hasPassword: Boolean(room.password),
+      status: room.status,
+      seats: room.seats.map((s) => ({
+        playerId: s.playerId,
+        name: s.name,
+        ready: s.ready,
+        deckName: s.deck.name,
+        isBot: Boolean(s.isBot),
+      })),
+    };
+    for (const [viewerId, ws] of room.sockets.entries()) {
       if (ws.readyState === 1) {
-        ws.send(payload);
+        ws.send(
+          JSON.stringify({
+            type: 'ROOM_STATE',
+            room: roomMeta,
+            gameState: this.sanitizeGameStateForPlayer(room.gameState, viewerId),
+          })
+        );
       }
     }
   }
