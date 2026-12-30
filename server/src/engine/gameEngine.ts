@@ -1292,13 +1292,15 @@ export class GameEngine {
       return { ok: false, error: '本回合已經進行過物質化。' };
     }
 
-    // Elemental requirements check (e.g. EXALTED requires an advanced element enabled, such as Lv.3 Champion!)
-    const elCheck = hasEnabledElements(player, card);
-    if (!elCheck.ok) {
-      return {
-        ok: false,
-        error: `元素條件未滿足：需要 ${elCheck.missing.join(' / ')} 屬性（例如：EXALTED 需先將英雄升至 Lv.3 啟用進階元素）。`,
-      };
+    // Elemental requirements check (Champions themselves are exempt because leveling up is how you enable new elements!)
+    if (!card.types.includes('CHAMPION')) {
+      const elCheck = hasEnabledElements(player, card);
+      if (!elCheck.ok) {
+        return {
+          ok: false,
+          error: `元素條件未滿足：需要 ${elCheck.missing.join(' / ')} 屬性（例如：EXALTED 需先將英雄升至 Lv.3 啟用進階元素）。`,
+        };
+      }
     }
 
     // Lineage check for Champions
