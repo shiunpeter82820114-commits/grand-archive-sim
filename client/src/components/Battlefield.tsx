@@ -676,9 +676,9 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
   };
 
   return (
-    <div className="grid h-[calc(100vh-64px)] grid-cols-1 gap-2 p-2 lg:grid-cols-12">
+    <div className="grid min-h-[calc(100vh-64px)] grid-cols-1 gap-2 p-2 lg:h-[calc(100vh-64px)] lg:grid-cols-12">
       {/* Main Board (9 cols) */}
-      <div className="flex flex-col justify-between gap-2 overflow-hidden rounded-xl border border-slate-800 bg-slate-900/50 p-2.5 lg:col-span-9">
+      <div className="flex flex-col justify-between gap-2 overflow-y-auto rounded-xl border border-slate-800 bg-slate-900/50 p-2.5 lg:col-span-9">
         {errorMsg && (
           <div className="rounded-lg border border-rose-500/50 bg-rose-500/20 px-3 py-1.5 text-xs text-rose-200">
             {errorMsg}

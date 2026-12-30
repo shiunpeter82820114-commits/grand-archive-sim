@@ -1,16 +1,23 @@
 @import "tailwindcss";
 
+* {
+  scrollbar-width: auto;
+  scrollbar-color: #2f9c8f #0f172a;
+}
+
 ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 10px;
+  height: 10px;
 }
 ::-webkit-scrollbar-track {
   background: #0f172a;
+  border-radius: 5px;
 }
 ::-webkit-scrollbar-thumb {
   background: #334155;
-  border-radius: 3px;
+  border-radius: 5px;
+  border: 2px solid #0f172a;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #475569;
+  background: #2f9c8f;
 }
