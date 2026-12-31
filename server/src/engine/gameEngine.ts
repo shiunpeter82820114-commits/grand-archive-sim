@@ -1476,6 +1476,24 @@ export class GameEngine {
     return { ok: true };
   }
 
+  static checkPrideObeys(player: PlayerState, unit: CardInstance): { ok: boolean; error?: string } {
+    const prideMatch = (unit.effect ?? '').match(/\bPride (\d+)\b/i);
+    if (prideMatch && unit.types.includes('ALLY')) {
+      const reqLv = parseInt(prideMatch[1], 10);
+      const champ = player.field.find((c) => c.instanceId === player.championInstanceId);
+      const byakkoRemoves =
+        unit.subtypes.includes('BEAST') &&
+        player.field.some((f) => f.slug === 'fabled-emerald-fatestone' || f.slug === 'byakko-white-tiger');
+      if (!byakkoRemoves && (champ?.level ?? 0) < reqLv) {
+        return {
+          ok: false,
+          error: `${unit.nameZh} 擁有「Pride ${reqLv}」，英雄需達到 Lv.${reqLv} 才會服從命令！`,
+        };
+      }
+    }
+    return { ok: true };
+  }
+
   static declareAttack(
     state: GameState,
     playerId: string,
@@ -1496,17 +1514,8 @@ export class GameEngine {
       return { ok: false, error: '攻擊者必須在場上且處於甦醒狀態。' };
     }
     // Official Pride N ruling: Ally won't obey unless Champion level >= N (unless Beast + Byakko)
-    const prideMatch = (attacker.effect ?? '').match(/\bPride (\d+)\b/i);
-    if (prideMatch && attacker.types.includes('ALLY')) {
-      const reqLv = parseInt(prideMatch[1], 10);
-      const champ = player.field.find((c) => c.instanceId === player.championInstanceId);
-      const byakkoRemoves =
-        attacker.subtypes.includes('BEAST') &&
-        player.field.some((f) => f.slug === 'fabled-emerald-fatestone' || f.slug === 'byakko-white-tiger');
-      if (!byakkoRemoves && (champ?.level ?? 0) < reqLv) {
-        return { ok: false, error: `${attacker.nameZh} 擁有「Pride ${reqLv}」，英雄需達到 Lv.${reqLv} 才會服從攻擊！` };
-      }
-    }
+    const prideCheck = this.checkPrideObeys(player, attacker);
+    if (!prideCheck.ok) return prideCheck;
 
     const opponentId = state.playerOrder.find((id) => id !== playerId);
     if (!opponentId) return { ok: false, error: 'No opponent.' };
@@ -1605,6 +1614,14 @@ export class GameEngine {
     if (idx < 0) return { ok: false, error: 'Card not on your field.' };
 
     const card = player.field[idx];
+    const prideCheck = this.checkPrideObeys(player, card);
+    if (!prideCheck.ok) return prideCheck;
+    for (const tid of targetIds) {
+      const tf = this.findCardAnywhere(state, tid);
+      if (tf && tf.player.id !== playerId && hasKeyword(tf.card, 'Omnishroud')) {
+        return { ok: false, error: `${tf.card.nameZh} 擁有「Omnishroud」，無法成為任何效果的目標！` };
+      }
+    }
     const ability = getActivatedAbility(card, player);
     if (!ability) return { ok: false, error: '此卡沒有可自動發動的主動能力。' };
 
@@ -1676,6 +1693,8 @@ export class GameEngine {
     if (!interceptor || interceptor.rested || !hasKeyword(interceptor, 'Intercept')) {
       return { ok: false, error: '只能使用處於甦醒狀態且擁有「攔截 (Intercept)」的單位進行攔截。' };
     }
+    const prideCheck = this.checkPrideObeys(player, interceptor);
+    if (!prideCheck.ok) return prideCheck;
 
     interceptor.rested = true;
     state.combat.interceptorInstanceId = interceptorInstanceId;
@@ -1797,6 +1816,13 @@ export class GameEngine {
       }
 
       resolveAutomaticEffect(this.makeEffectContext(state, card, item, item.controllerId));
+      // Official Empower ruling: consumed after the next Spell card resolves
+      if (card.subtypes.includes('SPELL')) {
+        const champ = controller.field.find((c) => c.instanceId === controller.championInstanceId);
+        if (champ && (champ.counters['empower'] ?? 0) > 0) {
+          champ.counters['empower'] = 0;
+        }
+      }
       this.checkStateBasedActions(state);
     }
   }
@@ -1973,27 +1999,19 @@ export class GameEngine {
         break;
       }
       case 'END': {
-        // Switch turn
+        // Switch turn & clear end-of-turn empower counters
         active.materializedThisTurn = false;
         active.materializeCountThisTurn = 0;
+        const activeChamp = active.field.find((c) => c.instanceId === active.championInstanceId);
+        if (activeChamp && (activeChamp.counters['empower'] ?? 0) > 0) {
+          activeChamp.counters['empower'] = 0;
+        }
         state.activePlayerId = nextPlayerId;
         state.priorityPlayerId = nextPlayerId;
         state.turnNumber += 1;
 
         const nextPlayer = state.players[nextPlayerId];
-        // Official GA Rule: Second player's first turn (Turn 2) skips Wake Up, Materialize, Recollection -> starts at Draw!
-        if (state.turnNumber === 2) {
-          state.phase = 'DRAW';
-          this.drawCards(state, nextPlayerId, 1);
-          this.addLog(
-            state,
-            `Turn 2: ${nextPlayer.name}'s turn begins (skips Wake Up/Materialize/Recollection, drew 1 card).`,
-            `第 2 回合：輪到 ${nextPlayer.name}（後攻首回合跳過甦醒/物質化/回憶，進入抽牌階段並抽 1 張牌）。`,
-            nextPlayerId
-          );
-          break;
-        }
-
+        // Official GA Rule: Only Turn 1 skips Wake Up/Materialize/Recollection/Draw; Turn 2 enters Wake Up -> Materialize normally!
         state.phase = 'WAKE_UP';
         for (const c of nextPlayer.field) {
           c.rested = false;

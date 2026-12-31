@@ -169,11 +169,14 @@ export function hasEnabledElements(
 
 export function calculateEffectiveCost(
   player: PlayerState,
-  card: Pick<CardInstance, 'costReserve' | 'costMemory' | 'classes' | 'effect' | 'types'>,
+  card: Pick<CardInstance, 'costReserve' | 'costMemory' | 'classes' | 'effect' | 'types' | 'subtypes'>,
   mode: 'PLAY_CARD' | 'MATERIALIZE'
 ): number {
   let cost = mode === 'MATERIALIZE' ? (card.costMemory ?? 0) : (card.costReserve ?? 0);
   const text = stripMarkdown(card.effect ?? '');
+  const champ = player.field.find((c) => c.instanceId === player.championInstanceId);
+  const isSpell = card.subtypes?.includes('SPELL') ?? false;
+  const effectiveLv = (champ?.level ?? 0) + (isSpell ? (champ?.counters['empower'] ?? 0) : 0);
 
   if (/Class Bonus/i.test(text) && matchesClassBonus(player, card)) {
     const reduceMatch = text.match(/This card costs (\d+) less to (?:activate|materialize)/i);
@@ -181,12 +184,10 @@ export function calculateEffectiveCost(
       cost -= parseInt(reduceMatch[1], 10);
     }
     if (/\bEfficiency\b/i.test(text)) {
-      const champ = player.field.find((c) => c.instanceId === player.championInstanceId);
-      cost -= champ?.level ?? 0;
+      cost -= effectiveLv;
     }
   } else if (/\bEfficiency\b/i.test(text) && !/\[Class Bonus\]\s*\*?\*?Efficiency/i.test(card.effect ?? '')) {
-    const champ = player.field.find((c) => c.instanceId === player.championInstanceId);
-    cost -= champ?.level ?? 0;
+    cost -= effectiveLv;
   }
 
   // Passive field aura: "Champion cards you materialize cost X less to materialize"
