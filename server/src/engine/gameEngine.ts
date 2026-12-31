@@ -16,6 +16,7 @@ import {
   calculateEffectiveCost,
   getActivatedAbility,
   getCardDataFromCache,
+  getTargetRequirement,
   hasEnabledElements,
   hasKeyword,
   resolveAutomaticEffect,
@@ -1294,6 +1295,31 @@ export class GameEngine {
     const reserveCost = calculateEffectiveCost(player, card, 'PLAY_CARD');
     if (handCostIds.includes(cardInstanceId)) {
       return { ok: false, error: 'Cannot use the card being played to pay its own cost.' };
+    }
+
+    // Target validation (e.g. Byakko's Command requires Beast ally, Displace requires Ally)
+    const targetReq = getTargetRequirement(card.effect);
+    if (targetReq.needsTarget) {
+      const allFieldUnits = state.playerOrder.flatMap((pid) =>
+        state.players[pid].field.map((u) => ({ u, pid }))
+      );
+      const isValidTarget = (u: CardInstance, pid: string) => {
+        if (targetReq.allyOnly && !u.types.includes('ALLY')) return false;
+        if (targetReq.championOnly && !u.types.includes('CHAMPION')) return false;
+        if (targetReq.nonChampionOnly && u.types.includes('CHAMPION')) return false;
+        if (targetReq.requiredSubtype && !u.subtypes.includes(targetReq.requiredSubtype)) return false;
+        if (targetReq.controllerFilter === 'SELF' && pid !== playerId) return false;
+        if (targetReq.controllerFilter === 'OPPONENT' && pid === playerId) return false;
+        return true;
+      };
+      if (targetIds.length > 0) {
+        const tf = this.findCardAnywhere(state, targetIds[0]);
+        if (!tf || tf.zone !== 'field' || !isValidTarget(tf.card, tf.player.id)) {
+          return { ok: false, error: `選擇的目標不符合條件（需要：${targetReq.labelZh}）！` };
+        }
+      } else if (targetReq.required && allFieldUnits.some(({ u, pid }) => isValidTarget(u, pid))) {
+        return { ok: false, error: `此卡必須指定一個目標（${targetReq.labelZh}）！` };
+      }
     }
 
     // Official Omnishroud / Spellshroud / Stealth targeting check

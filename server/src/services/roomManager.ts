@@ -391,6 +391,41 @@ class RoomManager {
       return { ok: true };
     }
 
+    if (action.type === 'AUTO_PASS_TURN') {
+      const player = state.players[playerId];
+      if (!player) return { ok: false, error: 'Player not found.' };
+      if (player.pendingChoice || player.pendingDeckView) {
+        return { ok: false, error: '請先完成目前的選擇視窗！' };
+      }
+      state.autoPassPlayerId = playerId;
+      state.autoPassTurnNumber = state.turnNumber;
+      GameEngine.addLog(
+        state,
+        `${player.name} enabled Auto-Pass until next turn.`,
+        `${player.name} 開啟一鍵自動讓過（直到下回合開始，若對手使用牌或攻擊將自動中斷）。`,
+        playerId
+      );
+      this.runAutoPassLoop(room);
+      this.broadcastRoom(room);
+      this.scheduleBotTurn(room);
+      return { ok: true };
+    }
+
+    if (action.type === 'CANCEL_AUTO_PASS') {
+      if (state.autoPassPlayerId === playerId) {
+        state.autoPassPlayerId = null;
+        state.autoPassTurnNumber = null;
+        GameEngine.addLog(
+          state,
+          `${state.players[playerId]?.name ?? 'Player'} cancelled Auto-Pass.`,
+          `${state.players[playerId]?.name ?? '玩家'} 已取消自動讓過。`,
+          playerId
+        );
+        this.broadcastRoom(room);
+      }
+      return { ok: true };
+    }
+
     const beforeSnapshot = structuredClone(state);
     let result: { ok: boolean; error?: string } = { ok: false, error: 'Unknown action.' };
 
@@ -462,10 +497,50 @@ class RoomManager {
       if (!room.history) room.history = [];
       room.history.push({ actorId: playerId, turnNumber: beforeSnapshot.turnNumber, state: beforeSnapshot });
       if (room.history.length > 40) room.history.shift();
+      this.runAutoPassLoop(room);
       this.broadcastRoom(room);
       this.scheduleBotTurn(room);
     }
     return result;
+  }
+
+  private runAutoPassLoop(room: Room): void {
+    const state = room.gameState;
+    if (!state || !state.autoPassPlayerId) return;
+
+    let guard = 0;
+    while (state.autoPassPlayerId && !state.winnerId && guard < 20) {
+      guard++;
+      const autoId = state.autoPassPlayerId;
+      const p = state.players[autoId];
+      if (!p || state.turnNumber !== state.autoPassTurnNumber) {
+        state.autoPassPlayerId = null;
+        state.autoPassTurnNumber = null;
+        break;
+      }
+      if (state.stack.length > 0 || state.phase === 'COMBAT_DEFEND' || p.pendingChoice || p.pendingDeckView) {
+        state.autoPassPlayerId = null;
+        state.autoPassTurnNumber = null;
+        GameEngine.addLog(
+          state,
+          `Auto-Pass interrupted for ${p.name} (new card/attack/choice).`,
+          `偵測到新牌／攻擊／選擇，已為 ${p.name} 中斷自動讓過！`,
+          autoId
+        );
+        break;
+      }
+      if (state.priorityPlayerId === autoId) {
+        const res = GameEngine.passPriority(state, autoId);
+        if (!res.ok) break;
+        if (state.turnNumber !== state.autoPassTurnNumber) {
+          state.autoPassPlayerId = null;
+          state.autoPassTurnNumber = null;
+          break;
+        }
+      } else {
+        break;
+      }
+    }
   }
 
   private scheduleBotTurn(room: Room, depth = 0): void {
@@ -484,6 +559,7 @@ class RoomManager {
         this.broadcastLobby();
       }
       if (acted) {
+        this.runAutoPassLoop(room);
         this.broadcastRoom(room);
         if (room.gameState.priorityPlayerId === botSeat.playerId && !room.gameState.winnerId) {
           this.scheduleBotTurn(room, depth + 1);

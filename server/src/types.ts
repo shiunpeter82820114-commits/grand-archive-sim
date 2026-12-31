@@ -198,6 +198,8 @@ export interface GameState {
   winnerId: string | null;
   diceRoll?: { rolls: Record<string, number>; winnerId: string };
   undoRequest?: { requesterId: string; requesterName: string; kind: 'ACTION' | 'TURN' } | null;
+  autoPassPlayerId?: string | null;
+  autoPassTurnNumber?: number | null;
   logs: GameLogEntry[];
 }
 

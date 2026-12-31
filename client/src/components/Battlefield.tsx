@@ -460,6 +460,46 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
   const isMyPriority = !isSpectator && gameState.priorityPlayerId === playerId;
   const isMyTurn = gameState.activePlayerId === (me?.id ?? playerId);
 
+  const getCardTargetReq = (card: CardInstance) => {
+    const text = (card.effect ?? '').replace(/\*\*/g, '').replace(/\*(.*?)\*/g, '$1');
+    if (!/\btarget\b/i.test(text) || /\bnegate target\b/i.test(text)) {
+      return { needsTarget: false, required: false, labelZh: '', candidates: [] as Array<{ u: CardInstance; side: string }> };
+    }
+    const optional = /up to one target|you may/i.test(text);
+    const subMatch = text.match(/target\s+(?!opposing\b|attacking\b)(\w+)\s+ally\b/i);
+    const reqSubtype = subMatch ? subMatch[1].toUpperCase() : undefined;
+    const allyOnly = /\btarget\s+(?:\w+\s+)?ally\b/i.test(text) && !/champion or ally/i.test(text);
+    const champOnly = /\btarget\s+champion\b/i.test(text) && !/champion or ally/i.test(text);
+    const nonChamp = /\btarget\s+non-champion\b/i.test(text);
+    const ctrl = /you control\b/i.test(text)
+      ? 'SELF'
+      : /you don't control|opposing\b/i.test(text)
+        ? 'OPPONENT'
+        : 'ANY';
+
+    const pool = [
+      ...(opp && ctrl !== 'SELF' ? opp.field.map((u) => ({ u, side: '對手' })) : []),
+      ...(me && ctrl !== 'OPPONENT' ? me.field.map((u) => ({ u, side: '我方' })) : []),
+    ].filter(({ u }) => {
+      if (allyOnly && !u.types.includes('ALLY')) return false;
+      if (champOnly && !u.types.includes('CHAMPION')) return false;
+      if (nonChamp && u.types.includes('CHAMPION')) return false;
+      if (reqSubtype && !u.subtypes.includes(reqSubtype)) return false;
+      return true;
+    });
+
+    const labelZh = reqSubtype
+      ? `${reqSubtype} 盟友`
+      : allyOnly
+        ? '盟友'
+        : champOnly
+          ? '勇者'
+          : nonChamp
+            ? '非勇者物件'
+            : '場上單位';
+    return { needsTarget: true, required: !optional, labelZh, candidates: pool };
+  };
+
   const startPlayCard = (card: CardInstance) => {
     const cost = card.costReserve ?? 0;
     setSelectedHandCostIds([]);
@@ -950,6 +990,23 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
                       : '讓過 / 進入下一階段'}
                   <ArrowRight className="h-3.5 w-3.5" />
                 </button>
+
+                {gameState.autoPassPlayerId === playerId ? (
+                  <button
+                    onClick={() => sendAction({ type: 'CANCEL_AUTO_PASS' })}
+                    className="rounded-lg border border-amber-400 bg-amber-500/20 px-3 py-1.5 text-[11px] font-bold text-amber-200 hover:bg-amber-500/30"
+                  >
+                    ⏹️ 取消自動讓過
+                  </button>
+                ) : (
+                  <button
+                    onClick={() => sendAction({ type: 'AUTO_PASS_TURN' })}
+                    title="自動讓過直到下一回合開始（若對手使用新牌或發動攻擊會自動中斷）"
+                    className="rounded-lg border border-sky-500/40 bg-sky-500/15 px-3 py-1.5 text-[11px] font-semibold text-sky-300 hover:bg-sky-500/25"
+                  >
+                    ⏭️ 跳過到下回合
+                  </button>
+                )}
               </>
             )}
           </div>
@@ -1518,68 +1575,83 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
               )
             )}
 
-            {/* Visual Target Selection */}
-            {opp && (opp.field.length > 0 || me.field.length > 0) && pendingPlay.mode === 'PLAY_CARD' && (
-              <div className="space-y-2">
-                <div className="text-xs font-semibold text-rose-300">
-                  指定效果目標（選填，點選場上單位卡片）：
-                </div>
-                <div className="grid max-h-52 grid-cols-3 gap-2.5 overflow-y-auto pr-1 sm:grid-cols-5">
-                  {[
-                    ...opp.field.map((u) => ({ u, side: '對手' })),
-                    ...me.field.map((u) => ({ u, side: '我方' })),
-                  ].map(({ u, side }) => {
-                    const picked = selectedTargetId === u.instanceId;
-                    const pwr = (u.power ?? 0) + u.powerMod;
-                    const life = (u.life ?? 0) + u.lifeMod;
-                    return (
-                      <div
-                        key={u.instanceId}
-                        onMouseEnter={() => setHoveredCard(u)}
-                        onMouseLeave={() => setHoveredCard(null)}
-                        onClick={() =>
-                          setSelectedTargetId((prev) =>
-                            prev === u.instanceId ? '' : u.instanceId
-                          )
-                        }
-                        className={`cursor-pointer overflow-hidden rounded-lg border p-1.5 transition ${
-                          picked
-                            ? 'border-rose-400 bg-rose-500/25 ring-2 ring-rose-400/60'
-                            : 'border-slate-700 bg-slate-950 hover:border-slate-500'
-                        }`}
-                      >
-                        <div className="relative aspect-[63/88] w-full overflow-hidden rounded bg-slate-950">
-                          {u.imageUrl && (
-                            <img
-                              src={u.imageUrl}
-                              alt={u.name}
-                              className="h-full w-full object-contain"
-                            />
-                          )}
-                          <span
-                            className={`absolute left-1 top-1 rounded px-1 py-0.5 text-[9px] font-bold ${
-                              side === '對手'
-                                ? 'bg-rose-600/90 text-white'
-                                : 'bg-[#2f9c8f]/90 text-white'
-                            }`}
-                          >
-                            {side}
-                          </span>
-                        </div>
-                        <div className="mt-1 truncate text-[11px] font-semibold text-slate-100">
-                          {u.nameZh || u.name}
-                        </div>
-                        {(u.power !== null || u.life !== null) && (
-                          <div className="text-[10px] text-slate-400">
-                            ⚔{pwr} · ♥{Math.max(0, life - u.damage)}/{life}
-                          </div>
-                        )}
+            {/* Visual Target Selection (strictly filtered by card's target requirements) */}
+            {pendingPlay.mode !== 'MATERIALIZE' &&
+              (() => {
+                const req = getCardTargetReq(pendingPlay.card);
+                if (!req.needsTarget) return null;
+                return (
+                  <div className="space-y-2">
+                    <div className="flex items-center gap-2 text-xs font-semibold text-rose-300">
+                      <span>
+                        指定效果目標（{req.labelZh}）：
+                      </span>
+                      {req.required && (
+                        <span className="rounded bg-rose-500/20 px-1.5 py-0.5 text-[10px] font-bold text-rose-200">
+                          必選
+                        </span>
+                      )}
+                    </div>
+                    {req.candidates.length === 0 ? (
+                      <div className="rounded-lg border border-dashed border-slate-700 bg-slate-950/60 p-3 text-xs text-slate-400">
+                        場上目前沒有符合「{req.labelZh}」條件的目標。
                       </div>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
+                    ) : (
+                      <div className="grid max-h-52 grid-cols-3 gap-2.5 overflow-y-auto pr-1 sm:grid-cols-5">
+                        {req.candidates.map(({ u, side }) => {
+                          const picked = selectedTargetId === u.instanceId;
+                          const pwr = (u.power ?? 0) + u.powerMod;
+                          const life = (u.life ?? 0) + u.lifeMod;
+                          return (
+                            <div
+                              key={u.instanceId}
+                              onMouseEnter={() => setHoveredCard(u)}
+                              onMouseLeave={() => setHoveredCard(null)}
+                              onClick={() =>
+                                setSelectedTargetId((prev) =>
+                                  prev === u.instanceId ? '' : u.instanceId
+                                )
+                              }
+                              className={`cursor-pointer overflow-hidden rounded-lg border p-1.5 transition ${
+                                picked
+                                  ? 'border-rose-400 bg-rose-500/25 ring-2 ring-rose-400/60'
+                                  : 'border-slate-700 bg-slate-950 hover:border-slate-500'
+                              }`}
+                            >
+                              <div className="relative aspect-[63/88] w-full overflow-hidden rounded bg-slate-950">
+                                {u.imageUrl && (
+                                  <img
+                                    src={u.imageUrl}
+                                    alt={u.name}
+                                    className="h-full w-full object-contain"
+                                  />
+                                )}
+                                <span
+                                  className={`absolute left-1 top-1 rounded px-1 py-0.5 text-[9px] font-bold ${
+                                    side === '對手'
+                                      ? 'bg-rose-600/90 text-white'
+                                      : 'bg-[#2f9c8f]/90 text-white'
+                                  }`}
+                                >
+                                  {side}
+                                </span>
+                              </div>
+                              <div className="mt-1 truncate text-[11px] font-semibold text-slate-100">
+                                {u.nameZh || u.name}
+                              </div>
+                              {(u.power !== null || u.life !== null) && (
+                                <div className="text-[10px] text-slate-400">
+                                  ⚔{pwr} · ♥{Math.max(0, life - u.damage)}/{life}
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
 
             <div className="flex justify-end gap-2 border-t border-slate-800 pt-3">
               <button
@@ -1590,9 +1662,14 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
               </button>
               <button
                 disabled={
-                  pendingPlay.mode === 'MATERIALIZE'
+                  (pendingPlay.mode === 'MATERIALIZE'
                     ? me.memory.length + selectedFloatingIds.length < pendingPlay.requiredCost
-                    : selectedHandCostIds.length < pendingPlay.requiredCost
+                    : selectedHandCostIds.length < pendingPlay.requiredCost) ||
+                  (pendingPlay.mode !== 'MATERIALIZE' &&
+                    (() => {
+                      const req = getCardTargetReq(pendingPlay.card);
+                      return req.needsTarget && req.required && req.candidates.length > 0 && !selectedTargetId;
+                    })())
                 }
                 onClick={confirmPendingPlay}
                 className="rounded-lg bg-[#2f9c8f] px-5 py-1.5 text-xs font-bold text-white hover:bg-[#38b2a3] disabled:opacity-40"

@@ -528,7 +528,58 @@ const CUSTOM_EFFECTS: Record<string, EffectHandler> = {
     const player = state.players[controllerId];
     if (player && matchesClassBonus(player, { classes: ['MAGE', 'CLERIC'] })) {
       const champ = player.field.find((c) => c.instanceId === player.championInstanceId);
-      if (champ) champ.counters['enlighten'] = (champ.counters['enlighten'] ?? 0) + 1;
+      if (champ) {
+        champ.counters['enlighten'] = (champ.counters['enlighten'] ?? 0) + 1;
+        addLog(
+          `Displace [Class Bonus]: put 1 enlighten counter on ${champ.name}.`,
+          `Displace【職業加成】：在 ${champ.nameZh} 身上放置了 1 個 enlighten 指示物（目前 ${champ.counters['enlighten']} 個）！`,
+          controllerId
+        );
+      }
+    } else {
+      addLog(
+        `Displace [Class Bonus]: champion class does not match MAGE/CLERIC.`,
+        `Displace【職業加成】：目前勇者職業不符合 CLERIC / MAGE，未放置 enlighten 指示物。`,
+        controllerId
+      );
+    }
+  },
+  'byakkos-command': ({ state, controllerId, stackItem, buffUnit, restUnit, addLog }) => {
+    const tid = stackItem.targetIds[0];
+    if (!tid) {
+      addLog(
+        "Byakko's Command resolved without a valid Beast ally target.",
+        "Byakko's Command 結算：未指定有效的 Beast 盟友目標。",
+        controllerId
+      );
+      return;
+    }
+    const target = state.playerOrder
+      .flatMap((pid) => state.players[pid].field)
+      .find((c) => c.instanceId === tid);
+    if (!target || !target.types.includes('ALLY') || !target.subtypes.includes('BEAST')) {
+      addLog(
+        "Byakko's Command: target is not a Beast ally.",
+        "Byakko's Command 結算：目標不是 Beast 盟友。",
+        controllerId
+      );
+      return;
+    }
+    target.counters['buff'] = (target.counters['buff'] ?? 0) + 1;
+    buffUnit(target.instanceId, 1, 1);
+    if (target.subtypes.includes('SHENJU')) {
+      restUnit(target.instanceId, false);
+      addLog(
+        `Byakko's Command: put 1 buff counter on ${target.name} and woke it up (Shenju)!`,
+        `Byakko's Command：在 ${target.nameZh} 身上放置 1 個 buff 指示物，並因 Shenju 喚醒了它！`,
+        controllerId
+      );
+    } else {
+      addLog(
+        `Byakko's Command: put 1 buff counter on ${target.name}.`,
+        `Byakko's Command：在 ${target.nameZh} 身上放置 1 個 buff 指示物！`,
+        controllerId
+      );
     }
   },
   'harness-lightning': ({ controllerId, stackItem, openChoice }) => {
@@ -748,22 +799,27 @@ export function resolveEffectClause(rawClause: string, ctx: EffectContext, skipY
   if (counterMatch) {
     const cnt = parseNum(counterMatch[1]);
     const cType = counterMatch[2].toLowerCase();
-    const targetId = stackItem.targetIds[0] ?? state.players[controllerId]?.championInstanceId;
+    const needsAllyTarget = /target\s+(?:\w+\s+)?ally\b/i.test(clause) && !/champion or ally/i.test(clause);
+    const targetId = needsAllyTarget
+      ? stackItem.targetIds[0]
+      : (stackItem.targetIds[0] ?? state.players[controllerId]?.championInstanceId);
     if (targetId) {
-      const champ = state.players[controllerId]?.field.find((u) => u.instanceId === targetId);
-      if (champ) {
-        champ.counters[cType] = (champ.counters[cType] ?? 0) + cnt;
+      const targetUnit = state.playerOrder
+        .flatMap((pid) => state.players[pid].field)
+        .find((u) => u.instanceId === targetId);
+      if (targetUnit && (!needsAllyTarget || targetUnit.types.includes('ALLY'))) {
+        targetUnit.counters[cType] = (targetUnit.counters[cType] ?? 0) + cnt;
+        if (cType === 'buff') {
+          ctx.buffUnit(targetId, cnt, cnt);
+        } else {
+          ctx.addLog(
+            `${stackItem.name}: put ${cnt} ${cType} counter(s) on ${targetUnit.name}.`,
+            `${stackItem.nameZh}：在 ${targetUnit.nameZh} 身上放置了 ${cnt} 個 ${cType} 指示物。`,
+            controllerId
+          );
+        }
+        resolvedAny = true;
       }
-      if (cType === 'buff') {
-        ctx.buffUnit(targetId, cnt, cnt);
-      } else {
-        ctx.addLog(
-          `${stackItem.name}: put ${cnt} ${cType} counter(s).`,
-          `${stackItem.nameZh}：放置了 ${cnt} 個 ${cType} 指示物。`,
-          controllerId
-        );
-      }
-      resolvedAny = true;
     }
   }
 
@@ -1044,6 +1100,100 @@ export function resolveEffectClause(rawClause: string, ctx: EffectContext, skipY
   return resolvedAny;
 }
 
+export interface TargetRequirement {
+  needsTarget: boolean;
+  required: boolean;
+  allyOnly: boolean;
+  championOnly: boolean;
+  nonChampionOnly: boolean;
+  requiredSubtype?: string;
+  controllerFilter?: 'SELF' | 'OPPONENT' | 'ANY';
+  labelZh: string;
+}
+
+export function getTargetRequirement(effectText: string | null | undefined): TargetRequirement {
+  const text = stripMarkdown(effectText ?? '');
+  if (!/\btarget\b/i.test(text) || /\bnegate target\b/i.test(text)) {
+    return {
+      needsTarget: false,
+      required: false,
+      allyOnly: false,
+      championOnly: false,
+      nonChampionOnly: false,
+      labelZh: '',
+    };
+  }
+  const optional = /up to one target|you may/i.test(text);
+  const subAllyMatch = text.match(/target\s+(?!opposing\b|attacking\b)(\w+)\s+ally\b/i);
+  const requiredSubtype = subAllyMatch ? subAllyMatch[1].toUpperCase() : undefined;
+  const allyOnly = /\btarget\s+(?:\w+\s+)?ally\b/i.test(text) && !/champion or ally/i.test(text);
+  const championOnly = /\btarget\s+champion\b/i.test(text) && !/champion or ally/i.test(text);
+  const nonChampionOnly = /\btarget\s+non-champion\b/i.test(text);
+  const controllerFilter = /you control\b/i.test(text)
+    ? 'SELF'
+    : /you don't control|opposing\b/i.test(text)
+      ? 'OPPONENT'
+      : 'ANY';
+
+  let labelZh = '場上單位';
+  if (requiredSubtype) labelZh = `${requiredSubtype} 盟友`;
+  else if (allyOnly) labelZh = '盟友';
+  else if (championOnly) labelZh = '勇者';
+  else if (nonChampionOnly) labelZh = '非勇者物件';
+
+  return {
+    needsTarget: true,
+    required: !optional,
+    allyOnly,
+    championOnly,
+    nonChampionOnly,
+    requiredSubtype,
+    controllerFilter,
+    labelZh,
+  };
+}
+
+export function checkLineBonusConditions(
+  player: PlayerState,
+  card: Pick<CardInstance, 'classes' | 'elements' | 'effect'> | undefined,
+  line: string
+): { ok: boolean; strippedLine: string; skipReason?: string } {
+  let rest = line.trim();
+  const champ = player.field.find((c) => c.instanceId === player.championInstanceId);
+
+  while (/^\[([^\]]+)\]/.test(rest)) {
+    const m = rest.match(/^\[([^\]]+)\]\s*/)!;
+    const tag = m[1].trim();
+    rest = rest.slice(m[0].length);
+
+    if (/^Class Bonus$/i.test(tag)) {
+      if (!card || !matchesClassBonus(player, card)) {
+        return { ok: false, strippedLine: rest, skipReason: '【職業加成】勇者職業不符' };
+      }
+    } else if (/^Element Bonus$/i.test(tag)) {
+      if (!card || !hasEnabledElements(player, card).ok) {
+        return { ok: false, strippedLine: rest, skipReason: '【元素加成】元素未啟用' };
+      }
+    } else if (/^Level (\d+)\+$/i.test(tag)) {
+      const lv = parseInt(tag.match(/^Level (\d+)\+$/i)![1], 10);
+      if ((champ?.level ?? 0) < lv) {
+        return { ok: false, strippedLine: rest, skipReason: `【Lv.${lv}+】勇者等級不足` };
+      }
+    } else if (/^Memory (\d+)\+$/i.test(tag)) {
+      const mem = parseInt(tag.match(/^Memory (\d+)\+$/i)![1], 10);
+      if (player.memory.length < mem) {
+        return { ok: false, strippedLine: rest, skipReason: `【Memory ${mem}+】記憶區張數不足` };
+      }
+    } else if (/^(.+) Bonus$/i.test(tag)) {
+      const who = tag.match(/^(.+) Bonus$/i)![1].trim();
+      if (!champ || !new RegExp(who.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i').test(champ.name)) {
+        return { ok: false, strippedLine: rest, skipReason: `【${who} 加成】場上勇者非 ${who}` };
+      }
+    }
+  }
+  return { ok: true, strippedLine: rest };
+}
+
 export function resolveAutomaticEffect(ctx: EffectContext): boolean {
   const slug = ctx.stackItem.slug;
 
@@ -1073,7 +1223,7 @@ export function resolveAutomaticEffect(ctx: EffectContext): boolean {
 
   // Strip activated abilities, phase triggers, and non-Enter triggers when resolving Enter/Play
   const escaped = (ctx.source?.name ?? '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const enterLines = stripMarkdown(rawText)
+  const lines = stripMarkdown(rawText)
     .replace(new RegExp(escaped, 'g'), 'CARDNAME')
     .split(/\n+/)
     .filter((line) => {
@@ -1089,10 +1239,9 @@ export function resolveAutomaticEffect(ctx: EffectContext): boolean {
         }
       }
       return true;
-    })
-    .join('\n');
+    });
 
-  if (!enterLines.trim()) {
+  if (lines.length === 0) {
     ctx.addLog(
       `${ctx.stackItem.name} entered the field.`,
       `${ctx.stackItem.nameZh} 進入戰場。`,
@@ -1101,7 +1250,24 @@ export function resolveAutomaticEffect(ctx: EffectContext): boolean {
     return true;
   }
 
-  const resolvedAny = resolveEffectClause(enterLines, ctx);
+  const player = ctx.state.players[ctx.controllerId];
+  let resolvedAny = false;
+  for (const line of lines) {
+    const bonusCheck = player
+      ? checkLineBonusConditions(player, ctx.source, line)
+      : { ok: true, strippedLine: line };
+    if (!bonusCheck.ok) {
+      ctx.addLog(
+        `${ctx.stackItem.name}: skipped bonus (${bonusCheck.skipReason}).`,
+        `${ctx.stackItem.nameZh}：${bonusCheck.skipReason}，未觸發加成效果。`,
+        ctx.controllerId
+      );
+      continue;
+    }
+    if (resolveEffectClause(bonusCheck.strippedLine, ctx)) {
+      resolvedAny = true;
+    }
+  }
   if (!resolvedAny) {
     ctx.addLog(
       `${ctx.stackItem.name} resolved (use Manual controls if additional state changes are needed).`,
