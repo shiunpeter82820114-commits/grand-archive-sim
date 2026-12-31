@@ -500,8 +500,104 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
     return { needsTarget: true, required: !optional, labelZh, candidates: pool };
   };
 
+  const getEffectiveCostClient = (card: CardInstance, mode: 'PLAY_CARD' | 'MATERIALIZE'): number => {
+    let cost = mode === 'MATERIALIZE' ? (card.costMemory ?? 0) : (card.costReserve ?? 0);
+    if (!me) return cost;
+    const text = (card.effect ?? '').replace(/\*\*/g, '').replace(/\*(.*?)\*/g, '$1');
+    const champ = me.field.find((c) => c.instanceId === me.championInstanceId);
+    const isSpell = card.subtypes?.includes('SPELL') ?? false;
+    const effectiveLv = (champ?.level ?? 0) + (isSpell ? (champ?.counters?.['empower'] ?? 0) : 0);
+    const targetVerb = mode === 'MATERIALIZE' ? 'materialize' : 'activate';
+
+    for (const rawLine of text.split(/\n+/)) {
+      let clean = rawLine.trim();
+      if (!clean) continue;
+      let ok = true;
+      while (/^\[([^\]]+)\]/.test(clean)) {
+        const m = clean.match(/^\[([^\]]+)\]\s*/)!;
+        const tag = m[1].trim();
+        clean = clean.slice(m[0].length);
+        if (/^Class Bonus$/i.test(tag)) {
+          if (!champ || !card.classes.some((cls) => champ.classes.includes(cls))) { ok = false; break; }
+        } else if (/^Level (\d+)\+$/i.test(tag)) {
+          const lv = parseInt(tag.match(/^Level (\d+)\+$/i)![1], 10);
+          if ((champ?.level ?? 0) < lv) { ok = false; break; }
+        } else if (/^Memory (\d+)\+$/i.test(tag)) {
+          const mem = parseInt(tag.match(/^Memory (\d+)\+$/i)![1], 10);
+          if (me.memory.length < mem) { ok = false; break; }
+        } else if (/^(.+) Bonus$/i.test(tag)) {
+          const who = tag.match(/^(.+) Bonus$/i)![1].trim();
+          if (!champ || !new RegExp(who.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i').test(champ.name)) {
+            ok = false; break;
+          }
+        }
+      }
+      if (!ok) continue;
+
+      if (/\bEfficiency\b/i.test(clean)) cost -= effectiveLv;
+
+      const perZoneMatch = clean.match(
+        new RegExp(`this card costs (\\d+) less to ${targetVerb} for each (\\w+) element card in your (banishment|graveyard)`, 'i')
+      );
+      if (perZoneMatch) {
+        const per = parseInt(perZoneMatch[1], 10);
+        const el = perZoneMatch[2].toUpperCase();
+        const zone = perZoneMatch[3].toLowerCase() as 'banishment' | 'graveyard';
+        const cnt = me[zone].filter((c) => c.elements.some((e) => e.toUpperCase() === el)).length;
+        cost -= per * cnt;
+        continue;
+      }
+
+      const perAllyMatch = clean.match(
+        new RegExp(`this card costs (\\d+) less to ${targetVerb} for each (\\w+) ally you control`, 'i')
+      );
+      if (perAllyMatch) {
+        const per = parseInt(perAllyMatch[1], 10);
+        const sub = perAllyMatch[2].toUpperCase();
+        const cnt = me.field.filter((u) => u.types.includes('ALLY') && u.subtypes.includes(sub)).length;
+        cost -= per * cnt;
+        continue;
+      }
+
+      const condCtrlMatch = clean.match(
+        new RegExp(`As long as you control (?:a|an) (\\w+) (ally|object|item|weapon),? this card costs (\\d+) less to ${targetVerb}`, 'i')
+      );
+      if (condCtrlMatch) {
+        const sub = condCtrlMatch[1].toUpperCase();
+        const kind = condCtrlMatch[2].toUpperCase();
+        const hasIt = me.field.some(
+          (u) => (kind === 'OBJECT' || u.types.includes(kind)) && (u.subtypes.includes(sub) || u.elements.includes(sub))
+        );
+        if (hasIt) cost -= parseInt(condCtrlMatch[3], 10);
+        continue;
+      }
+
+      const twoOrMoreMatch = clean.match(
+        new RegExp(`As long as you control two or more Fatestone[^,]*,? this card costs (\\d+) less to ${targetVerb}`, 'i')
+      );
+      if (twoOrMoreMatch) {
+        const cnt = me.field.filter((u) => u.subtypes.includes('FATESTONE') || u.subtypes.includes('FATEBOUND')).length;
+        if (cnt >= 2) cost -= parseInt(twoOrMoreMatch[1], 10);
+        continue;
+      }
+
+      const simpleMatch = clean.match(new RegExp(`this card costs (\\d+) less to ${targetVerb}\\b`, 'i'));
+      if (simpleMatch && !/for each|if it targets|as long as/i.test(clean)) {
+        cost -= parseInt(simpleMatch[1], 10);
+      }
+    }
+
+    if (mode === 'MATERIALIZE' && card.types.includes('CHAMPION')) {
+      for (const f of me.field) {
+        const m = (f.effect ?? '').replace(/\*\*/g, '').match(/Champion cards you materialize cost (\d+) less/i);
+        if (m) cost -= parseInt(m[1], 10);
+      }
+    }
+    return Math.max(0, cost);
+  };
+
   const startPlayCard = (card: CardInstance) => {
-    const cost = card.costReserve ?? 0;
+    const cost = getEffectiveCostClient(card, 'PLAY_CARD');
     setSelectedHandCostIds([]);
     setSelectedFloatingIds([]);
     setSelectedTargetId('');
@@ -509,34 +605,7 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
     setPendingPlay({ mode: 'PLAY_CARD', card, requiredCost: cost });
   };
 
-  const getEffectiveMemoryCost = (card: CardInstance): number => {
-    let cost = card.costMemory ?? 0;
-    if (!me) return cost;
-    const text = (card.effect ?? '').replace(/\*\*/g, '').replace(/\*(.*?)\*/g, '$1');
-    const champ = me.field.find((c) => c.instanceId === me.championInstanceId);
-    const matchesClass = Boolean(champ && card.classes.some((cls) => champ.classes.includes(cls)));
-    if (/Class Bonus/i.test(text) && matchesClass) {
-      const m = text.match(/This card costs (\d+) less to materialize/i);
-      if (m) cost -= parseInt(m[1], 10);
-      if (/\bEfficiency\b/i.test(text)) cost -= champ?.level ?? 0;
-    } else if (/\bEfficiency\b/i.test(text) && !/\[Class Bonus\]\s*\*?\*?Efficiency/i.test(card.effect ?? '')) {
-      cost -= champ?.level ?? 0;
-    }
-    if (card.types.includes('CHAMPION')) {
-      for (const f of me.field) {
-        const m = (f.effect ?? '').replace(/\*\*/g, '').match(/Champion cards you materialize cost (\d+) less/i);
-        if (m) cost -= parseInt(m[1], 10);
-      }
-    }
-    const shenjuMatch = text.match(/As long as you control a (\w+) ally, this card costs (\d+) less to materialize/i);
-    if (shenjuMatch) {
-      const sub = shenjuMatch[1].toUpperCase();
-      if (me.field.some((u) => u.types.includes('ALLY') && u.subtypes.includes(sub))) {
-        cost -= parseInt(shenjuMatch[2], 10);
-      }
-    }
-    return Math.max(0, cost);
-  };
+  const getEffectiveMemoryCost = (card: CardInstance): number => getEffectiveCostClient(card, 'MATERIALIZE');
 
   const startMaterialize = (card: CardInstance) => {
     const cost = getEffectiveMemoryCost(card);
@@ -836,7 +905,20 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
                   </span>
                 )}
               </span>
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                {!isSpectator && (
+                  <button
+                    onClick={() => {
+                      if (window.confirm('確定要重新開始整局遊戲嗎？（目前的對戰進度將會全部重置）')) {
+                        sendAction({ type: 'RESTART_GAME' });
+                      }
+                    }}
+                    title="重新開始整局遊戲"
+                    className="mr-3 rounded border border-rose-500/40 bg-rose-950/50 px-2 py-0.5 text-[11px] font-semibold text-rose-300 hover:bg-rose-900/60"
+                  >
+                    🔄 重開整局
+                  </button>
+                )}
                 <span>手牌: {opp.hand.length}</span>
                 <button
                   onClick={() =>
@@ -1130,7 +1212,7 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
                         />
                       )}
                       <span className="absolute left-1 top-1 rounded bg-sky-600/90 px-1.5 py-0.5 text-[10px] font-bold text-white shadow">
-                        R:{card.costReserve ?? 0}
+                        R:{getEffectiveCostClient(card, 'PLAY_CARD')}
                       </span>
                     </div>
                     <button

@@ -351,6 +351,14 @@ class RoomManager {
 
     const state = room.gameState;
 
+    if (action.type === 'RESTART_GAME') {
+      if (!room.seats.some((s) => s.playerId === playerId)) {
+        return { ok: false, error: '觀戰模式下無法重新開始對局。' };
+      }
+      this.startGame(room).catch(() => {});
+      return { ok: true };
+    }
+
     if (action.type === 'REQUEST_UNDO') {
       const kind = action.kind === 'TURN' ? 'TURN' : 'ACTION';
       if (!room.history || room.history.length === 0) {

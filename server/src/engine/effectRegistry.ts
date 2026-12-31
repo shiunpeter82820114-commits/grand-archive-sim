@@ -169,7 +169,7 @@ export function hasEnabledElements(
 
 export function calculateEffectiveCost(
   player: PlayerState,
-  card: Pick<CardInstance, 'costReserve' | 'costMemory' | 'classes' | 'effect' | 'types' | 'subtypes'>,
+  card: Pick<CardInstance, 'costReserve' | 'costMemory' | 'classes' | 'elements' | 'effect' | 'types' | 'subtypes'>,
   mode: 'PLAY_CARD' | 'MATERIALIZE'
 ): number {
   let cost = mode === 'MATERIALIZE' ? (card.costMemory ?? 0) : (card.costReserve ?? 0);
@@ -177,17 +177,78 @@ export function calculateEffectiveCost(
   const champ = player.field.find((c) => c.instanceId === player.championInstanceId);
   const isSpell = card.subtypes?.includes('SPELL') ?? false;
   const effectiveLv = (champ?.level ?? 0) + (isSpell ? (champ?.counters['empower'] ?? 0) : 0);
+  const targetVerb = mode === 'MATERIALIZE' ? 'materialize' : 'activate';
 
-  if (/Class Bonus/i.test(text) && matchesClassBonus(player, card)) {
-    const reduceMatch = text.match(/This card costs (\d+) less to (?:activate|materialize)/i);
-    if (reduceMatch) {
-      cost -= parseInt(reduceMatch[1], 10);
-    }
-    if (/\bEfficiency\b/i.test(text)) {
+  for (const rawLine of text.split(/\n+/)) {
+    const line = rawLine.trim();
+    if (!line) continue;
+    const bonus = checkLineBonusConditions(player, card as Pick<CardInstance, 'classes' | 'elements' | 'effect'>, line);
+    if (!bonus.ok) continue;
+    const clean = bonus.strippedLine;
+
+    // 1. Efficiency (reduced by effective Champion Level, including Empower on Spells)
+    if (/\bEfficiency\b/i.test(clean)) {
       cost -= effectiveLv;
     }
-  } else if (/\bEfficiency\b/i.test(text) && !/\[Class Bonus\]\s*\*?\*?Efficiency/i.test(card.effect ?? '')) {
-    cost -= effectiveLv;
+
+    // 2. "This card costs X less to activate/materialize for each <el> card in your banishment/graveyard"
+    const perZoneMatch = clean.match(
+      new RegExp(`this card costs (\\d+) less to ${targetVerb} for each (\\w+) element card in your (banishment|graveyard)`, 'i')
+    );
+    if (perZoneMatch) {
+      const per = parseInt(perZoneMatch[1], 10);
+      const el = perZoneMatch[2].toUpperCase();
+      const zone = perZoneMatch[3].toLowerCase() as 'banishment' | 'graveyard';
+      const count = player[zone].filter((c) => c.elements.some((e) => e.toUpperCase() === el)).length;
+      cost -= per * count;
+      continue;
+    }
+
+    // 3. "This card costs X less to materialize for each <subtype> ally you control"
+    const perAllyMatch = clean.match(
+      new RegExp(`this card costs (\\d+) less to ${targetVerb} for each (\\w+) ally you control`, 'i')
+    );
+    if (perAllyMatch) {
+      const per = parseInt(perAllyMatch[1], 10);
+      const sub = perAllyMatch[2].toUpperCase();
+      const count = player.field.filter((u) => u.types.includes('ALLY') && u.subtypes.includes(sub)).length;
+      cost -= per * count;
+      continue;
+    }
+
+    // 4. "As long as you control a(n) <subtype> <type>, this card costs X less to activate/materialize"
+    const condCtrlMatch = clean.match(
+      new RegExp(`As long as you control (?:a|an) (\\w+) (ally|object|item|weapon),? this card costs (\\d+) less to ${targetVerb}`, 'i')
+    );
+    if (condCtrlMatch) {
+      const sub = condCtrlMatch[1].toUpperCase();
+      const kind = condCtrlMatch[2].toUpperCase();
+      const hasIt = player.field.some(
+        (u) =>
+          (kind === 'OBJECT' || u.types.includes(kind)) &&
+          (u.subtypes.includes(sub) || u.elements.includes(sub))
+      );
+      if (hasIt) cost -= parseInt(condCtrlMatch[3], 10);
+      continue;
+    }
+
+    // 5. "As long as you control two or more Fatestone..."
+    const twoOrMoreMatch = clean.match(
+      new RegExp(`As long as you control two or more Fatestone[^,]*,? this card costs (\\d+) less to ${targetVerb}`, 'i')
+    );
+    if (twoOrMoreMatch) {
+      const cnt = player.field.filter(
+        (u) => u.subtypes.includes('FATESTONE') || u.subtypes.includes('FATEBOUND')
+      ).length;
+      if (cnt >= 2) cost -= parseInt(twoOrMoreMatch[1], 10);
+      continue;
+    }
+
+    // 6. Simple "This card costs X less to activate/materialize"
+    const simpleMatch = clean.match(new RegExp(`this card costs (\\d+) less to ${targetVerb}\\b`, 'i'));
+    if (simpleMatch && !/for each|if it targets|as long as/i.test(clean)) {
+      cost -= parseInt(simpleMatch[1], 10);
+    }
   }
 
   // Passive field aura: "Champion cards you materialize cost X less to materialize"
@@ -195,16 +256,6 @@ export function calculateEffectiveCost(
     for (const f of player.field) {
       const m = stripMarkdown(f.effect ?? '').match(/Champion cards you materialize cost (\d+) less/i);
       if (m) cost -= parseInt(m[1], 10);
-    }
-  }
-
-  // "As long as you control a Shenju ally, this card costs 3 less to materialize"
-  if (mode === 'MATERIALIZE') {
-    const shenjuMatch = text.match(/As long as you control a (\w+) ally, this card costs (\d+) less to materialize/i);
-    if (shenjuMatch) {
-      const sub = shenjuMatch[1].toUpperCase();
-      const hasAlly = player.field.some((u) => u.types.includes('ALLY') && u.subtypes.includes(sub));
-      if (hasAlly) cost -= parseInt(shenjuMatch[2], 10);
     }
   }
 
