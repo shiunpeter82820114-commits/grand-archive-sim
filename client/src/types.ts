@@ -105,14 +105,18 @@ export interface CardInstance {
   abilityActivationCount?: number;
   returnAtNextEndPhase?: boolean;
   lockedCardName?: string;
+  chosenCardName?: string;
   imbued?: boolean;
   activatedFromMemory?: boolean;
+  grantedReservable?: boolean;
+  grantedSpellshroudUntilTurn?: number;
   damage: number;
   preventDamage?: number;
   powerMod: number;
   lifeMod: number;
   counters: Record<string, number>;
   lineage: string[];
+  lineageCards?: CardInstance[];
   scripted: boolean;
 }
 
@@ -133,6 +137,7 @@ export interface StackItem {
 export interface CombatState {
   attackerInstanceId: string;
   targetInstanceId: string;
+  weaponInstanceId?: string;
   interceptorInstanceId?: string;
   resolved: boolean;
 }
@@ -170,6 +175,14 @@ export interface PlayerState {
     prompt: string;
     options: Array<{ id: string; label: string }>;
   } | null;
+  pendingNameCard?: {
+    id: string;
+    slug: string;
+    sourceInstanceId: string;
+    sourceName: string;
+    prompt: string;
+    filterType?: string;
+  } | null;
   lost: boolean;
 }
 
@@ -197,6 +210,22 @@ export interface GameState {
   undoRequest?: { requesterId: string; requesterName: string; kind: 'ACTION' | 'TURN' } | null;
   autoPassPlayerId?: string | null;
   autoPassTurnNumber?: number | null;
+  revealedCards?: {
+    id: string;
+    sourceName: string;
+    playerId: string;
+    playerName: string;
+    cards: CardInstance[];
+    noteZh: string;
+  } | null;
+  namedCardTaxes?: Array<{
+    cardName: string;
+    extraCost: number;
+    expiresOnTurnOfPlayerId?: string;
+    banishedCardInstanceId?: string;
+    affectedPlayerId?: string;
+    sourceName: string;
+  }>;
   logs: GameLogEntry[];
 }
 

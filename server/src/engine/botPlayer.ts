@@ -3,24 +3,32 @@ import { GameEngine } from './gameEngine.js';
 import {
   calculateEffectiveCost,
   getActivatedAbility,
+  getTargetRequirement,
+  hasEffectiveOmnishroud,
+  hasEffectiveSpellshroud,
   hasEnabledElements,
   hasKeyword,
 } from './effectRegistry.js';
 
 export class BotPlayer {
   /**
-   * Executes a single legal decision for the Bot when it holds priority.
+   * Executes a single legal decision for the Bot when it holds priority or has a pending prompt.
    * Returns true if an action was performed (or priority passed).
    */
   static step(state: GameState, botId: string): boolean {
-    if (state.winnerId || state.priorityPlayerId !== botId) return false;
+    if (state.winnerId) return false;
 
     const bot = state.players[botId];
     const oppId = state.playerOrder.find((id) => id !== botId);
     const opp = oppId ? state.players[oppId] : null;
     if (!bot || !opp) return false;
 
-    // 0. Resolve any pending Deck View or Choice
+    // 0. Resolve any pending Name Card, Choice, or Deck View EVEN when priority belongs to opponent (e.g. Enfeebling Orb / Glimmering Refusal!)
+    if (bot.pendingNameCard) {
+      const oppPopular = opp.graveyard[0]?.name ?? opp.field.find((c) => !c.types.includes('CHAMPION'))?.name ?? 'Arcane Blast';
+      GameEngine.resolveNameCard(state, botId, oppPopular);
+      return true;
+    }
     if (bot.pendingChoice) {
       GameEngine.resolveChoice(state, botId, bot.pendingChoice.options[0]?.id ?? 'quest');
       return true;
@@ -34,6 +42,8 @@ export class BotPlayer {
       GameEngine.resolveDeckView(state, botId, ids, []);
       return true;
     }
+
+    if (state.priorityPlayerId !== botId) return false;
 
     const isBotTurn = state.activePlayerId === botId;
 
@@ -70,7 +80,7 @@ export class BotPlayer {
         (c) => c.types.includes('CHAMPION') && (c.level ?? 1) === currentLevel + 1
       );
       if (nextChamp) {
-        const cost = calculateEffectiveCost(bot, nextChamp, 'MATERIALIZE');
+        const cost = calculateEffectiveCost(bot, nextChamp, 'MATERIALIZE', state);
         if (bot.memory.length >= cost) {
           const res = GameEngine.materializeCard(state, botId, nextChamp.instanceId, [], []);
           if (res.ok) return true;
@@ -82,7 +92,7 @@ export class BotPlayer {
         (c) => !c.types.includes('CHAMPION') && hasEnabledElements(bot, c).ok
       );
       if (regalia) {
-        const cost = calculateEffectiveCost(bot, regalia, 'MATERIALIZE');
+        const cost = calculateEffectiveCost(bot, regalia, 'MATERIALIZE', state);
         if (bot.memory.length >= cost) {
           const res = GameEngine.materializeCard(state, botId, regalia.instanceId, [], []);
           if (res.ok) return true;
@@ -102,39 +112,46 @@ export class BotPlayer {
       // 3a. Activate field abilities (e.g. Quicksilver Grail: Rest to draw)
       for (const unit of bot.field) {
         if (unit.rested) continue;
-        const ab = getActivatedAbility(unit);
-        if (ab && ab.costType === 'REST') {
+        const ab = getActivatedAbility(unit, bot, state);
+        if (ab && ab.costType === 'REST' && ab.reserveCost === 0) {
           const res = GameEngine.activateAbility(state, botId, unit.instanceId, []);
           if (res.ok) return true;
         }
       }
 
       // 3b. Play playable cards from Hand (keep at least 1 card if possible unless cost is 0)
-      const playable = this.findBestPlayableCard(bot.hand, bot);
+      const playable = this.findBestPlayableCard(bot.hand, bot, state);
       if (playable) {
-        const cost = calculateEffectiveCost(bot, playable, 'PLAY_CARD');
+        const cost = calculateEffectiveCost(bot, playable, 'PLAY_CARD', state);
         const costIds = this.pickHandCost(
           bot.hand.filter((c) => c.instanceId !== playable.instanceId),
           cost
         );
-        const targetIds = this.pickTargetsForCard(playable, bot, opp);
+        const targetIds = this.pickTargetsForCard(playable, bot, opp, state);
         const res = GameEngine.playCard(state, botId, playable.instanceId, costIds, [], targetIds);
         if (res.ok) return true;
       }
 
-      // 3c. Declare Attack with an awake unit that has > 0 power (not allowed on Turn 1)
+      // 3c. Declare Attack with an awake unit that has > 0 power (or Champion wielding a Weapon; not allowed on Turn 1)
       if (state.turnNumber > 1) {
+        const bestWeapon = bot.field.find(
+          (u) =>
+            u.types.includes('WEAPON') &&
+            (u.power ?? 0) + u.powerMod + (u.counters['buff'] ?? 0) > 0 &&
+            (u.durability === null || (u.counters['durability'] ?? u.durability) > 0)
+        );
         const attackers = bot.field.filter(
           (u) =>
             (u.types.includes('CHAMPION') || u.types.includes('ALLY')) &&
             !u.rested &&
-            (u.power ?? 0) + u.powerMod > 0
+            ((u.power ?? 0) + u.powerMod > 0 || (u.types.includes('CHAMPION') && Boolean(bestWeapon)))
         );
         if (attackers.length > 0) {
           const attacker = attackers[0];
           const target = this.pickAttackTarget(attacker, opp);
           if (target) {
-            const res = GameEngine.declareAttack(state, botId, attacker.instanceId, target.instanceId);
+            const useWeaponId = attacker.types.includes('CHAMPION') ? bestWeapon?.instanceId : undefined;
+            const res = GameEngine.declareAttack(state, botId, attacker.instanceId, target.instanceId, useWeaponId);
             if (res.ok) return true;
           }
         }
@@ -157,12 +174,13 @@ export class BotPlayer {
 
   private static findBestPlayableCard(
     hand: CardInstance[],
-    bot: GameState['players'][string]
+    bot: GameState['players'][string],
+    state: GameState
   ): CardInstance | null {
     const scored: Array<{ card: CardInstance; score: number }> = [];
     for (const card of hand) {
       if (!hasEnabledElements(bot, card).ok) continue;
-      const cost = calculateEffectiveCost(bot, card, 'PLAY_CARD');
+      const cost = calculateEffectiveCost(bot, card, 'PLAY_CARD', state);
       if (hand.length - 1 < cost) continue;
       let score = 10 - cost;
       if (card.types.includes('ALLY')) score += 20;
@@ -177,26 +195,36 @@ export class BotPlayer {
   private static pickTargetsForCard(
     card: CardInstance,
     bot: GameState['players'][string],
-    opp: GameState['players'][string]
+    opp: GameState['players'][string],
+    state: GameState
   ): string[] {
+    const req = getTargetRequirement(card.effect, 'PLAY_CARD');
+    if (!req.needsTarget) return [];
+    const isSpell = card.subtypes.includes('SPELL');
     const text = (card.effect ?? '').toLowerCase();
-    const isHarmful = /deal \d+ damage|gets -\d+ power|destroy target|rest target|banish target/i.test(text);
+    const isHarmful = /deal (?:\d+|x) damage|gets -\d+ power|destroy target|rest target|banish target|suppress|return target/i.test(text);
 
-    if (isHarmful) {
-      const validOppUnits = opp.field.filter(
-        (u) =>
-          (u.types.includes('ALLY') || u.types.includes('CHAMPION')) &&
-          !hasKeyword(u, 'Spellshroud') &&
-          (!hasKeyword(u, 'Stealth') || hasKeyword(card, 'True Sight'))
-      );
-      const ally = validOppUnits.find((u) => u.types.includes('ALLY'));
-      const champ = validOppUnits.find((u) => u.types.includes('CHAMPION'));
-      const target = ally ?? champ;
-      return target ? [target.instanceId] : [];
+    const filterValid = (pl: GameState['players'][string]) =>
+      pl.field.filter((u) => {
+        if (hasEffectiveOmnishroud(u)) return false;
+        if (isSpell && hasEffectiveSpellshroud(state, pl, u)) return false;
+        if (req.allowedTypes && !req.allowedTypes.some((t) => u.types.includes(t))) return false;
+        if (req.allyOnly && !u.types.includes('ALLY')) return false;
+        if (req.championOnly && !u.types.includes('CHAMPION')) return false;
+        if (req.nonChampionOnly && u.types.includes('CHAMPION')) return false;
+        if (req.requiredSubtype && !u.subtypes.includes(req.requiredSubtype)) return false;
+        return true;
+      });
+
+    if (req.controllerFilter === 'OPPONENT' || (isHarmful && req.controllerFilter !== 'SELF')) {
+      const validOpp = filterValid(opp);
+      const pref = validOpp.find((u) => u.types.includes('ALLY')) ?? validOpp[0];
+      if (pref) return [pref.instanceId];
     }
-
-    if (bot.championInstanceId) {
-      return [bot.championInstanceId];
+    if (req.controllerFilter !== 'OPPONENT') {
+      const validSelf = filterValid(bot);
+      const pref = validSelf.find((u) => u.types.includes('CHAMPION')) ?? validSelf[0];
+      if (pref) return [pref.instanceId];
     }
     return [];
   }

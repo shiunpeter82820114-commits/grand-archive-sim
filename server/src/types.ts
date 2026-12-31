@@ -107,14 +107,18 @@ export interface CardInstance {
   abilityActivationCount?: number;
   returnAtNextEndPhase?: boolean;
   lockedCardName?: string;
+  chosenCardName?: string;
   imbued?: boolean;
   activatedFromMemory?: boolean;
+  grantedReservable?: boolean;
+  grantedSpellshroudUntilTurn?: number;
   damage: number;
   preventDamage: number;
   powerMod: number;
   lifeMod: number;
   counters: Record<string, number>;
   lineage: string[]; // Previous champion names for Lineage checks
+  lineageCards?: CardInstance[]; // Full snapshots of Champion cards in lineage (Lv.0 -> current)
   lineageElements?: string[];
   scripted: boolean;
 }
@@ -137,6 +141,7 @@ export interface StackItem {
 export interface CombatState {
   attackerInstanceId: string;
   targetInstanceId: string;
+  weaponInstanceId?: string;
   interceptorInstanceId?: string;
   attackCardInstanceId?: string;
   resolved: boolean;
@@ -178,6 +183,15 @@ export interface PlayerState {
     options: Array<{ id: string; label: string }>;
     payload?: Record<string, unknown>;
   } | null;
+  pendingNameCard?: {
+    id: string;
+    slug: string;
+    sourceInstanceId: string;
+    sourceName: string;
+    prompt: string;
+    filterType?: string;
+    payload?: Record<string, unknown>;
+  } | null;
   angelicChannelingBanished?: CardInstance[];
   lost: boolean;
 }
@@ -206,6 +220,26 @@ export interface GameState {
   undoRequest?: { requesterId: string; requesterName: string; kind: 'ACTION' | 'TURN' } | null;
   autoPassPlayerId?: string | null;
   autoPassTurnNumber?: number | null;
+  revealedCards?: {
+    id: string;
+    sourceName: string;
+    playerId: string;
+    playerName: string;
+    cards: CardInstance[];
+    noteZh: string;
+  } | null;
+  namedCardTaxes?: Array<{
+    cardName: string;
+    extraCost: number;
+    expiresOnTurnOfPlayerId?: string;
+    banishedCardInstanceId?: string;
+    affectedPlayerId?: string;
+    sourceName: string;
+  }>;
+  preventDamageByName?: Array<{
+    cardName: string;
+    playerId: string;
+  }>;
   logs: GameLogEntry[];
 }
 

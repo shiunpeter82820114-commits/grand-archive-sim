@@ -90,6 +90,18 @@ const COUNTER_META: Record<
     badgeCls: 'bg-yellow-400 text-slate-950 border-yellow-200',
     descZh: '累積充能數量以觸發「On Charge N」能力或作為啟動異能的消耗資源。',
   },
+  durability: {
+    labelZh: '耐久度指示物 (Durability)',
+    icon: '🔨',
+    badgeCls: 'bg-orange-500 text-slate-950 border-orange-300',
+    descZh: '武器（Weapon）每次參與攻擊並在傷害步驟計算傷害後會移除 1 個耐久度指示物；耐久度歸 0 時武器將被摧毀。',
+  },
+  glimmer: {
+    labelZh: '微光指示物 (Glimmer)',
+    icon: '✨',
+    badgeCls: 'bg-cyan-400 text-slate-950 border-cyan-200',
+    descZh: '貂蟬（Diao Chan）系列專用指示物。對手回合可橫置英雄並移除等同儲備費用的 Glimmer 指示物，直接從記憶區施放一張 Reaction 法術。',
+  },
 };
 
 function getCounterInfo(key: string) {
@@ -186,6 +198,13 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
   const [selectedFloatingIds, setSelectedFloatingIds] = useState<string[]>([]);
   const [selectedTargetId, setSelectedTargetId] = useState<string>('');
   const [attackingSourceId, setAttackingSourceId] = useState<string | null>(null);
+  const [selectedWeaponId, setSelectedWeaponId] = useState<string | null>(null);
+  const [weaponPickerChampId, setWeaponPickerChampId] = useState<string | null>(null);
+  const [viewingLineageChamp, setViewingLineageChamp] = useState<CardInstance | null>(null);
+  const [dismissedRevealId, setDismissedRevealId] = useState<string | null>(null);
+  const [nameCardQuery, setNameCardQuery] = useState<string>('');
+  const [nameCardResults, setNameCardResults] = useState<CardData[]>([]);
+  const [nameCardLoading, setNameCardLoading] = useState<boolean>(false);
 
   useEffect(() => {
     if (!gameState) return;
@@ -219,6 +238,8 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
 
   const pendingDeckViewId = gameState?.players[playerId]?.pendingDeckView?.id;
   const pendingChoiceId = gameState?.players[playerId]?.pendingChoice?.id;
+  const pendingNameCardId = gameState?.players[playerId]?.pendingNameCard?.id;
+  const pendingNameCardFilter = gameState?.players[playerId]?.pendingNameCard?.filterType;
   const [selectedCardIds, setSelectedCardIds] = useState<string[]>([]);
   useEffect(() => {
     setPeekingBoard(false);
@@ -234,10 +255,40 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
   }, [pendingDeckViewId, playerId]);
 
   useEffect(() => {
-    if (pendingChoiceId) {
+    if (pendingChoiceId || pendingNameCardId) {
       setPeekingBoard(false);
     }
-  }, [pendingChoiceId]);
+  }, [pendingChoiceId, pendingNameCardId]);
+
+  useEffect(() => {
+    if (!pendingNameCardId) {
+      setNameCardQuery('');
+      setNameCardResults([]);
+      return;
+    }
+    const ctrl = new AbortController();
+    const timer = setTimeout(async () => {
+      try {
+        setNameCardLoading(true);
+        const params = new URLSearchParams({ limit: '16' });
+        if (nameCardQuery.trim()) params.set('q', nameCardQuery.trim());
+        if (pendingNameCardFilter) params.set('type', pendingNameCardFilter);
+        const res = await fetch(`/api/cards?${params.toString()}`, { signal: ctrl.signal });
+        if (res.ok) {
+          const data = (await res.json()) as { items?: CardData[]; cards?: CardData[] };
+          setNameCardResults(data.items ?? data.cards ?? []);
+        }
+      } catch {
+        // ignore abort
+      } finally {
+        setNameCardLoading(false);
+      }
+    }, 180);
+    return () => {
+      clearTimeout(timer);
+      ctrl.abort();
+    };
+  }, [pendingNameCardId, nameCardQuery, pendingNameCardFilter]);
 
   useEffect(() => {
     let closed = false;
@@ -461,6 +512,76 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
   const isMyPriority = !isSpectator && gameState.priorityPlayerId === playerId;
   const isMyTurn = gameState.activePlayerId === (me?.id ?? playerId);
 
+  const hasClientOmnishroud = (u: CardInstance): boolean => {
+    const clean = (u.effect ?? '').replace(/\*\*/g, '').replace(/\*(.*?)\*/g, '$1').replace(/\([^)]*\)/g, ' ');
+    return /\bOmnishroud\b/i.test(clean);
+  };
+
+  const hasClientSpellshroud = (owner: typeof me | null | undefined, u: CardInstance): boolean => {
+    if (u.grantedSpellshroudUntilTurn !== undefined && u.grantedSpellshroudUntilTurn >= gameState.turnNumber) {
+      return true;
+    }
+    const clean = (u.effect ?? '').replace(/\*\*/g, '').replace(/\*(.*?)\*/g, '$1').replace(/\([^)]*\)/g, ' ');
+    const champ = owner?.field.find((c) => c.instanceId === owner.championInstanceId);
+    for (const rawLine of clean.split(/\n+/)) {
+      const line = rawLine.trim();
+      if (!line || !/\bspellshroud\b/i.test(line)) continue;
+      if (/^(?:On Enter|On Attack|On Death|On Leave)\b/i.test(line)) continue;
+      if (/until end of turn|until the beginning of/i.test(line)) continue;
+      if (/(?:champions you control|other objects you control|your champion and|linked weapon|you have)\s+(?:have|has|gain|gains)\s+spellshroud/i.test(line)) continue;
+      if (line.includes(':') && /\[REST\]|\(\d+\)|Banish|Sacrifice|Return/i.test(line.slice(0, line.indexOf(':')))) continue;
+      if (/^\[Level (\d+)\+\]/i.test(line)) {
+        const reqLv = parseInt(line.match(/^\[Level (\d+)\+\]/i)![1], 10);
+        if ((champ?.level ?? 0) < reqLv) continue;
+      }
+      if (/^\[Class Bonus\]/i.test(line)) {
+        if (!champ || !u.classes.some((cls) => champ.classes.includes(cls))) continue;
+      }
+      return true;
+    }
+    if (owner) {
+      for (const f of owner.field) {
+        if (f.slug === 'the-majestic-spirit' && u.types.includes('CHAMPION')) return true;
+        if (f.slug === 'tome-of-abyssal-heaven' && f.instanceId !== u.instanceId) return true;
+        if (
+          f.slug === 'twilight-slime' &&
+          champ &&
+          f.classes.some((cls) => champ.classes.includes(cls)) &&
+          (u.types.includes('CHAMPION') || (f.instanceId !== u.instanceId && u.subtypes.includes('SLIME')))
+        ) {
+          return true;
+        }
+      }
+    }
+    return false;
+  };
+
+  const hasClientReservable = (owner: typeof me | null | undefined, u: CardInstance): boolean => {
+    if (!owner) return false;
+    if (u.grantedReservable) return true;
+    if (u.slug === 'dissonant-fractal') {
+      return owner.field.filter((x) => x.types.includes('PHANTASIA') && x.instanceId !== u.instanceId).length >= 2;
+    }
+    const clean = (u.effect ?? '').replace(/\*\*/g, '').replace(/\*(.*?)\*/g, '$1').replace(/\([^)]*\)/g, ' ');
+    if (u.slug !== 'cordelia-aurous-kaiser' && u.slug !== 'the-eternal-kingdom') {
+      if (/\bReservable\b/i.test(clean)) return true;
+    }
+    const champ = owner.field.find((c) => c.instanceId === owner.championInstanceId);
+    if (
+      u.types.includes('TOKEN') &&
+      owner.field.some((x) => x.slug === 'cordelia-aurous-kaiser' && champ && x.classes.some((cls) => champ.classes.includes(cls)))
+    ) {
+      return true;
+    }
+    if (
+      u.types.includes('DOMAIN') &&
+      owner.field.some((x) => x.slug === 'the-eternal-kingdom' && champ && x.classes.some((cls) => champ.classes.includes(cls)))
+    ) {
+      return true;
+    }
+    return false;
+  };
+
   const getCardTargetReq = (card: CardInstance, mode: 'PLAY_CARD' | 'ACTIVATE_ABILITY' = 'PLAY_CARD') => {
     let text = (card.effect ?? '').replace(/\*\*/g, '').replace(/\*(.*?)\*/g, '$1');
     if (mode === 'PLAY_CARD') {
@@ -469,12 +590,12 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
         .filter((line) => {
           const l = line.trim();
           if (!l) return false;
-          if (/^At the beginning of/i.test(l)) return false;
-          if (/^(?:\[[^\]]+\]\s*)*Negate target card activation/i.test(l)) return false;
+          if (/^(?:\[[^\]]+\]\s*)*(?:At the beginning of|Whenever )/i.test(l)) return false;
+          if (/^(?:\[[^\]]+\]\s*)*Negate target/i.test(l)) return false;
           const colonIdx = l.indexOf(':');
           if (colonIdx > 0 && !/^(?:\[[^\]]+\]\s*)*On Enter/i.test(l)) {
             const costPart = l.slice(0, colonIdx);
-            if (/\[REST\]|\bRest\b|\bBanish\b|\(\d+\)|\(X\)/i.test(costPart)) return false;
+            if (/\[REST\]|\bRest\b|\bBanish\b|\bSacrifice\b|\(\d+\)|\(X\)/i.test(costPart)) return false;
           }
           return true;
         })
@@ -483,53 +604,141 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
       const abLine = text.split(/\n+/).find((line) => {
         const l = line.trim();
         const colonIdx = l.indexOf(':');
-        if (colonIdx <= 0 || /^(?:\[[^\]]+\]\s*)*On Enter/i.test(l)) return false;
+        if (colonIdx <= 0 || /^(?:\[[^\]]+\]\s*)*On Enter/i.test(l) || /^Lineage Release\b/i.test(l)) return false;
         const costPart = l.slice(0, colonIdx);
-        return /\[REST\]|\bRest\b|\bBanish\b|\(\d+\)|\(X\)/i.test(costPart);
+        return /\[REST\]|\bRest\b|\bBanish\b|\bSacrifice\b|\(\d+\)|\(X\)/i.test(costPart);
       });
       text = abLine ?? text;
     }
-    if (!/\btarget\b/i.test(text) || /\bnegate target\b/i.test(text)) {
-      return { needsTarget: false, required: false, labelZh: '', candidates: [] as Array<{ u: CardInstance; side: string }> };
+    // Strip player/opponent targets & stack-activation targets (fixes Enfeebling Orb, Tidal Fractal, Negate cards!)
+    const fieldTargetText = text
+      .replace(/\btarget\s+(?:opponent|player)s?\b/gi, '')
+      .replace(/\bnegate\s+(?:up to one\s+)?target\s+(?:(?:spell|action|ally|non-attack|advanced element|on enter|upkeep|card)\s+)*(?:activation|trigger)s?/gi, '');
+
+    if (!/\btarget\b/i.test(fieldTargetText)) {
+      return {
+        needsTarget: false,
+        required: false,
+        labelZh: '',
+        shroudBlockedCount: 0,
+        candidates: [] as Array<{ u: CardInstance; side: string }>,
+      };
     }
-    const optional = /up to one target|you may/i.test(text);
-    const another = /\banother target\b/i.test(text);
-    const subMatch = text.match(/target\s+(?!opposing\b|attacking\b)(\w+)\s+ally\b/i);
+    const optional = /up to one target|you may/i.test(fieldTargetText);
+    const another = /\banother target\b/i.test(fieldTargetText);
+    const subMatch = fieldTargetText.match(/target\s+(?!opposing\b|attacking\b)(\w+)\s+ally\b/i);
     const reqSubtype = subMatch ? subMatch[1].toUpperCase() : undefined;
-    const allyItemWeapon = /target\s+ally,\s*item,\s*or\s*weapon/i.test(text);
-    const allyOnly = !allyItemWeapon && /\btarget\s+(?:\w+\s+)?ally\b/i.test(text) && !/champion or ally/i.test(text);
-    const champOnly = /\btarget\s+champion\b/i.test(text) && !/champion or ally/i.test(text);
-    const nonChamp = allyItemWeapon || /\btarget\s+non-champion\b/i.test(text);
-    const unitOnly = !allyOnly && !champOnly && !nonChamp && /\btarget\s+unit\b|champion or ally/i.test(text);
-    const ctrl = /\btarget\b(?:\s+\w+){0,4}\s+(?:unit|ally|allies|champion|object|item|weapon|phantasia|domain)s?\s+you don't control\b|\bopposing\b/i.test(text)
+    const allyItemWeapon = /target\s+ally,\s*item,\s*or\s*weapon/i.test(fieldTargetText);
+    const itemOrWeapon = !allyItemWeapon && /target\s+(?:an?\s+)?item\s+or\s+weapon/i.test(fieldTargetText);
+    const itemOnly = !allyItemWeapon && !itemOrWeapon && /\btarget\s+(?:\w+\s+)?item\b/i.test(fieldTargetText);
+    const weaponOnly = !allyItemWeapon && !itemOrWeapon && /\btarget\s+(?:\w+\s+)?weapon\b/i.test(fieldTargetText);
+    const phantasiaOnly = /\btarget\s+(?:\w+\s+)?phantasia\b/i.test(fieldTargetText);
+    const domainOnly = /\btarget\s+(?:\w+\s+)?domain\b/i.test(fieldTargetText);
+    const regaliaOnly = /\btarget\s+(?:\w+\s+)?regalia\b/i.test(fieldTargetText);
+    const tokenOnly = /\btarget\s+token\b/i.test(fieldTargetText);
+    const allyOnly =
+      !allyItemWeapon &&
+      !itemOrWeapon &&
+      /\btarget\s+(?:\w+\s+)?ally\b/i.test(fieldTargetText) &&
+      !/champion or ally/i.test(fieldTargetText);
+    const champOnly =
+      /\btarget\s+champion\b/i.test(fieldTargetText) && !/champion or ally/i.test(fieldTargetText);
+    const nonChamp =
+      allyItemWeapon || itemOrWeapon || itemOnly || weaponOnly || /\btarget\s+non-champion\b/i.test(fieldTargetText);
+    const unitOnly =
+      !allyOnly &&
+      !champOnly &&
+      !nonChamp &&
+      !phantasiaOnly &&
+      !domainOnly &&
+      !regaliaOnly &&
+      !tokenOnly &&
+      (/\btarget\s+unit\b|champion or ally/i.test(fieldTargetText));
+
+    let allowedTypes: string[] | undefined;
+    if (allyItemWeapon) allowedTypes = ['ALLY', 'ITEM', 'WEAPON'];
+    else if (itemOrWeapon) allowedTypes = ['ITEM', 'WEAPON'];
+    else if (itemOnly) allowedTypes = ['ITEM'];
+    else if (weaponOnly) allowedTypes = ['WEAPON'];
+    else if (phantasiaOnly) allowedTypes = ['PHANTASIA'];
+    else if (domainOnly) allowedTypes = ['DOMAIN'];
+    else if (regaliaOnly) allowedTypes = ['REGALIA'];
+    else if (tokenOnly) allowedTypes = ['TOKEN'];
+
+    let maxMemoryCost: number | undefined;
+    let maxReserveCost: number | undefined;
+    const memResMatch = fieldTargetText.match(
+      /with memory cost (\d+)(?: or less)?,?\s*or reserve cost (\d+) or less/i
+    );
+    if (memResMatch) {
+      maxMemoryCost = parseInt(memResMatch[1], 10);
+      maxReserveCost = parseInt(memResMatch[2], 10);
+    }
+
+    const ctrl = /\btarget\b(?:\s+\w+){0,4}\s+(?:unit|ally|allies|champion|object|item|weapon|phantasia|domain)s?\s+you don't control\b|\bopposing\b/i.test(fieldTargetText)
       ? 'OPPONENT'
-      : /\btarget\b(?:\s+\w+){0,4}\s+(?:unit|ally|allies|champion|object|item|weapon|phantasia|domain)s?\s+you control\b/i.test(text)
+      : /\btarget\b(?:\s+\w+){0,4}\s+(?:unit|ally|allies|champion|object|item|weapon|phantasia|domain)s?\s+you control\b/i.test(fieldTargetText)
         ? 'SELF'
         : 'ANY';
 
-    const pool = [
-      ...(opp && ctrl !== 'SELF' ? opp.field.map((u) => ({ u, side: '對手' })) : []),
-      ...(me && ctrl !== 'OPPONENT' ? me.field.map((u) => ({ u, side: '我方' })) : []),
-    ].filter(({ u }) => {
-      if (another && u.instanceId === card.instanceId) return false;
-      if (allyOnly && !u.types.includes('ALLY')) return false;
-      if (champOnly && !u.types.includes('CHAMPION')) return false;
-      if (nonChamp && u.types.includes('CHAMPION')) return false;
-      if (unitOnly && !u.types.includes('ALLY') && !u.types.includes('CHAMPION')) return false;
-      if (reqSubtype && !u.subtypes.includes(reqSubtype)) return false;
-      return true;
-    });
+    const isSpellSource =
+      (mode === 'PLAY_CARD' && card.subtypes.includes('SPELL')) ||
+      (mode === 'ACTIVATE_ABILITY' && /\bAs a Spell\b/i.test(text));
 
-    const labelZh = reqSubtype
-      ? `${reqSubtype} 盟友`
-      : allyOnly
-        ? '盟友'
-        : champOnly
-          ? '勇者'
-          : nonChamp
-            ? '非勇者物件'
-            : '場上單位';
-    return { needsTarget: true, required: !optional, labelZh, candidates: pool };
+    let shroudBlockedCount = 0;
+    const pool = [
+      ...(opp && ctrl !== 'SELF' ? opp.field.map((u) => ({ u, side: '對手', owner: opp })) : []),
+      ...(me && ctrl !== 'OPPONENT' ? me.field.map((u) => ({ u, side: '我方', owner: me })) : []),
+    ]
+      .filter(({ u, owner }) => {
+        if (another && u.instanceId === card.instanceId) return false;
+        if (allowedTypes && !allowedTypes.some((t) => u.types.includes(t))) return false;
+        if (maxMemoryCost !== undefined || maxReserveCost !== undefined) {
+          const okMem = maxMemoryCost !== undefined && u.costMemory !== null && u.costMemory <= maxMemoryCost;
+          const okRes = maxReserveCost !== undefined && u.costReserve !== null && u.costReserve <= maxReserveCost;
+          if (!okMem && !okRes) return false;
+        }
+        if (allyOnly && !u.types.includes('ALLY')) return false;
+        if (champOnly && !u.types.includes('CHAMPION')) return false;
+        if (nonChamp && u.types.includes('CHAMPION')) return false;
+        if (unitOnly && !u.types.includes('ALLY') && !u.types.includes('CHAMPION')) return false;
+        if (reqSubtype && !u.subtypes.includes(reqSubtype)) return false;
+        if (hasClientOmnishroud(u) || (isSpellSource && hasClientSpellshroud(owner, u))) {
+          shroudBlockedCount++;
+          return false;
+        }
+        return true;
+      })
+      .map(({ u, side }) => ({ u, side }));
+
+    const labelZh = allyItemWeapon
+      ? '盟友、物品或武器'
+      : itemOrWeapon
+        ? '物品或武器'
+        : itemOnly
+          ? maxReserveCost !== undefined
+            ? `物品（M≤${maxMemoryCost} 或 R≤${maxReserveCost}）`
+            : '物品'
+          : weaponOnly
+            ? '武器'
+            : phantasiaOnly
+              ? '幻象'
+              : domainOnly
+                ? '領域'
+                : regaliaOnly
+                  ? '王權 (Regalia)'
+                  : tokenOnly
+                    ? '衍生物'
+                    : reqSubtype
+                      ? `${reqSubtype} 盟友`
+                      : allyOnly
+                        ? '盟友'
+                        : champOnly
+                          ? '勇者'
+                          : nonChamp
+                            ? '非勇者物件'
+                            : '場上單位';
+    return { needsTarget: true, required: !optional, labelZh, shroudBlockedCount, candidates: pool };
   };
 
   const getEffectiveCostClient = (card: CardInstance, mode: 'PLAY_CARD' | 'MATERIALIZE'): number => {
@@ -625,6 +834,37 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
         if (m) cost -= parseInt(m[1], 10);
       }
     }
+
+    // Cost increases from Jianyu, Fate's Premonition, Kingdom's Divide, Chains of Absolution, Dawn of Ashes
+    if (mode === 'PLAY_CARD' && gameState) {
+      const lowName = card.name.toLowerCase();
+      for (const pid of gameState.playerOrder) {
+        const pl = gameState.players[pid];
+        if (!pl) continue;
+        for (const f of pl.field) {
+          if (f.slug === 'jianyu-fates-premonition' && f.chosenCardName) {
+            if (f.chosenCardName.toLowerCase() === lowName) {
+              const phanCnt = pl.field.filter((u) => u.types.includes('PHANTASIA')).length;
+              cost += 2 + phanCnt;
+            }
+          }
+          if (f.slug === 'dawn-of-ashes' && !card.elements.some((e) => e.toUpperCase() === 'NORM')) {
+            cost += 1;
+          }
+        }
+      }
+      for (const tax of gameState.namedCardTaxes ?? []) {
+        if (tax.cardName.toLowerCase() !== lowName) continue;
+        if (tax.affectedPlayerId && tax.affectedPlayerId !== me.id) continue;
+        if (tax.banishedCardInstanceId) {
+          const stillBanished = gameState.playerOrder.some((pid) =>
+            gameState.players[pid].banishment.some((b) => b.instanceId === tax.banishedCardInstanceId)
+          );
+          if (!stillBanished) continue;
+        }
+        cost += tax.extraCost;
+      }
+    }
     return Math.max(0, cost);
   };
 
@@ -651,7 +891,22 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
     setPendingPlay({ mode: 'MATERIALIZE', card, requiredCost: cost });
   };
 
-  const getActivationCost = (unit: CardInstance): number | null => {
+  const getActivationInfo = (unit: CardInstance): { cost: number; label: string } | null => {
+    // Check Lineage Release on inner lineage of Champion (e.g. Guo Jia, Blessed Scion under Lv.3 Guo Jia, Heaven's Favored)
+    if (unit.types.includes('CHAMPION') && unit.lineageCards && unit.lineageCards.length > 1) {
+      const inner = unit.lineageCards.slice(0, -1);
+      for (let i = inner.length - 1; i >= 0; i--) {
+        const lc = inner[i];
+        const lt = (lc.effect ?? '').replace(/\*\*/g, '').replace(/\*(.*?)\*/g, '$1');
+        const m = lt.match(/Lineage Release\s*[—:-]\s*([^\n]+)/i);
+        if (m) {
+          const needsStack = /\bnegate\b/i.test(m[1]);
+          if (!needsStack || gameState.stack.length > 0) {
+            return { cost: 0, label: '⚡ 血脈解放' };
+          }
+        }
+      }
+    }
     const text = (unit.effect ?? '').replace(/\*\*/g, '').replace(/\*(.*?)\*/g, '$1');
     const escaped = unit.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const norm = text.replace(new RegExp(escaped, 'g'), 'CARDNAME');
@@ -661,19 +916,49 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
         unit.lineage?.includes('Diao Chan, Enchantress') ||
         /Inherited Effect\s*[—-]\s*\[REST\]:\s*Activate a Reaction Spell card from your memory/i.test(norm))
     ) {
-      return isMyTurn ? null : 0;
+      return isMyTurn ? null : { cost: 0, label: '發動(0)' };
     }
+    const champ = me?.field.find((c) => c.instanceId === me.championInstanceId);
     for (const rawLine of norm.split(/\n+/)) {
       const line = rawLine.trim();
       if (!line || /^(?:On Enter|On Attack|On Death|On Hit|On Leave)\b/i.test(line)) continue;
+      if (/^Lineage Release\b/i.test(line)) continue;
+      // Check [Class Bonus] / [Guo Jia Bonus] / [Level N+] prefixes
+      let checkLine = line;
+      let bonusOk = true;
+      while (/^\[([^\]]+)\]/.test(checkLine)) {
+        const bm = checkLine.match(/^\[([^\]]+)\]\s*/)!;
+        const tag = bm[1].trim();
+        checkLine = checkLine.slice(bm[0].length);
+        if (/^Class Bonus$/i.test(tag)) {
+          if (!champ || !unit.classes.some((cls) => champ.classes.includes(cls))) { bonusOk = false; break; }
+        } else if (/^Level (\d+)\+$/i.test(tag)) {
+          const lv = parseInt(tag.match(/^Level (\d+)\+$/i)![1], 10);
+          if ((champ?.level ?? 0) < lv) { bonusOk = false; break; }
+        } else if (/^(.+) Bonus$/i.test(tag)) {
+          const who = tag.match(/^(.+) Bonus$/i)![1].trim();
+          if (!champ || !new RegExp(who.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i').test(champ.name)) { bonusOk = false; break; }
+        }
+      }
+      if (!bonusOk) continue;
+
       const colonIdx = line.indexOf(':');
       if (colonIdx <= 0) continue;
       const costPart = line.slice(0, colonIdx);
       const effectPart = line.slice(colonIdx + 1).trim();
       const hasRest = /\[REST\]|\bRest CARDNAME\b/i.test(costPart);
       const hasBanish = /\bBanish CARDNAME\b/i.test(costPart);
+      const hasSac = /\bSacrifice CARDNAME\b/i.test(costPart);
       const numMatch = costPart.match(/\((\d+)\)/);
-      if (!hasRest && !hasBanish && !numMatch) continue;
+      if (!hasRest && !hasBanish && !hasSac && !numMatch) continue;
+      if (me) {
+        const phanReq = effectPart.match(/Activate this ability only if you control (a|an|one|two|three|four|five|\d+) or more phantasias/i);
+        if (phanReq) {
+          const wordMap: Record<string, number> = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5 };
+          const need = wordMap[phanReq[1].toLowerCase()] ?? parseInt(phanReq[1], 10);
+          if (me.field.filter((x) => x.types.includes('PHANTASIA')).length < need) continue;
+        }
+      }
       let cost = numMatch ? parseInt(numMatch[1], 10) : 0;
       const firstTime = effectPart.match(
         /This ability costs \((\d+)\) less to activate the first time you activate it/i
@@ -687,18 +972,16 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
       if (perMat) {
         cost = Math.max(0, cost - parseInt(perMat[1], 10) * (me?.materializeCountThisTurn ?? 0));
       }
-      // Hide/disable if requires removing X counters from champion and champion doesn't have enough
       const remMatch = effectPart.match(
         /remove (a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+) (\w+) counters? from your champion/i
       );
       if (remMatch && me) {
         const wordMap: Record<string, number> = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
         const req = wordMap[remMatch[1].toLowerCase()] ?? parseInt(remMatch[1], 10);
-        const champ = me.field.find((c) => c.instanceId === me.championInstanceId);
         const have = champ?.counters[remMatch[2].toLowerCase()] ?? 0;
         if (have < req) return null;
       }
-      return cost;
+      return { cost, label: `發動(${cost})` };
     }
     return null;
   };
@@ -743,6 +1026,9 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
       (unit.types.includes('DOMAIN') && unit.life !== null);
     const isTargetableForAttack = Boolean(attackingSourceId && isOpponent && isAttackableUnit);
     const isChampion = unit.types.includes('CHAMPION');
+    const unitOwner = isOpponent ? opp : me;
+    const isReservableReady = !unit.rested && hasClientReservable(unitOwner, unit);
+    const hasLineageHistory = isChampion && (unit.lineageCards?.length ?? 0) > 1;
 
     return (
       <div
@@ -756,8 +1042,10 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
               type: 'ATTACK',
               attackerInstanceId: attackingSourceId,
               targetInstanceId: unit.instanceId,
+              ...(selectedWeaponId ? { weaponInstanceId: selectedWeaponId } : {}),
             });
             setAttackingSourceId(null);
+            setSelectedWeaponId(null);
           }
         }}
         className={`relative flex ${isMobile ? 'w-24' : 'w-28'} shrink-0 cursor-pointer flex-col overflow-hidden rounded-lg border transition ${
@@ -779,6 +1067,18 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
               Lv.{unit.level ?? 0}
             </span>
           )}
+          {hasLineageHistory && (
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                setViewingLineageChamp(unit);
+              }}
+              title="檢視此英雄的 1、2 等歷史血脈卡面與效果"
+              className="absolute left-1 top-5 rounded bg-purple-600/95 px-1 py-0.5 text-[9px] font-bold text-white shadow hover:bg-purple-500"
+            >
+              📜 血脈
+            </button>
+          )}
           {unit.rested && (
             <span className="absolute right-1 top-1 rounded bg-slate-900/90 px-1 text-[9px] text-slate-300">
               橫置
@@ -794,11 +1094,16 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
             const isStealth = /\bStealth\b/i.test(kwText);
             const isTaunt = /\bTaunt\b/i.test(kwText);
             const isIntercept = /\bIntercept\b/i.test(kwText);
-            const isShroud = /\b(?:Spellshroud|Omnishroud)\b/i.test(kwText);
+            const isShroud = hasClientOmnishroud(unit) || hasClientSpellshroud(unitOwner, unit);
             const isTrueSight = /\bTrue Sight\b/i.test(kwText);
-            if (!isStealth && !isTaunt && !isIntercept && !isShroud && !isTrueSight) return null;
+            if (!isStealth && !isTaunt && !isIntercept && !isShroud && !isTrueSight && !isReservableReady) return null;
             return (
               <div className="absolute bottom-1 right-1 flex flex-wrap justify-end gap-0.5">
+                {isReservableReady && (
+                  <span className="rounded bg-cyan-600/95 px-1 py-0.5 text-[9px] font-bold text-white shadow">
+                    💧 可抵費
+                  </span>
+                )}
                 {isStealth && (
                   <span className="rounded bg-indigo-600/95 px-1 py-0.5 text-[9px] font-bold text-white shadow ring-1 ring-indigo-300/60">
                     🕶️ 潛行
@@ -816,7 +1121,7 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
                 )}
                 {isShroud && (
                   <span className="rounded bg-teal-600/95 px-1 py-0.5 text-[9px] font-bold text-white shadow">
-                    ✨ 護罩
+                    {hasClientOmnishroud(unit) ? '🌟 萬象護罩' : '✨ 法術護罩'}
                   </span>
                 )}
                 {isTrueSight && (
@@ -831,6 +1136,11 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
         {unit.lockedCardName && (
           <div className="border-t border-rose-500/40 bg-rose-950/80 px-1 py-0.5 text-[9px] font-bold text-rose-200 truncate">
             🔒 封鎖：{unit.lockedCardName}
+          </div>
+        )}
+        {unit.chosenCardName && (
+          <div className="border-t border-amber-500/40 bg-amber-950/80 px-1 py-0.5 text-[9px] font-bold text-amber-200 truncate">
+            🏷️ 宣告：{unit.chosenCardName}
           </div>
         )}
         {/* Prominent Counter Badges */}
@@ -875,9 +1185,24 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
               <button
                 onClick={(e) => {
                   e.stopPropagation();
-                  setAttackingSourceId((prev) =>
-                    prev === unit.instanceId ? null : unit.instanceId
-                  );
+                  if (attackingSourceId === unit.instanceId) {
+                    setAttackingSourceId(null);
+                    setSelectedWeaponId(null);
+                    return;
+                  }
+                  if (isChampion && me) {
+                    const weapons = me.field.filter(
+                      (w) =>
+                        w.types.includes('WEAPON') &&
+                        (w.durability === null || (w.counters?.['durability'] ?? w.durability) > 0)
+                    );
+                    if (weapons.length > 0) {
+                      setWeaponPickerChampId(unit.instanceId);
+                      return;
+                    }
+                  }
+                  setSelectedWeaponId(null);
+                  setAttackingSourceId(unit.instanceId);
                 }}
                 className="flex-1 py-0.5 text-rose-300 hover:bg-rose-500/20"
               >
@@ -903,14 +1228,15 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
               )}
             {isMyPriority &&
               (() => {
-                const actCost = getActivationCost(unit);
-                if (actCost === null) return null;
+                const actInfo = getActivationInfo(unit);
+                if (!actInfo) return null;
                 return (
                   <button
                     onClick={(e) => {
                       e.stopPropagation();
-                      const needsAbTarget = getCardTargetReq(unit, 'ACTIVATE_ABILITY').needsTarget;
-                      if (actCost === 0 && !needsAbTarget) {
+                      const isLR = actInfo.label.includes('血脈解放');
+                      const needsAbTarget = !isLR && getCardTargetReq(unit, 'ACTIVATE_ABILITY').needsTarget;
+                      if (actInfo.cost === 0 && !needsAbTarget) {
                         setHoveredCard(null);
                         sendAction({ type: 'ACTIVATE_ABILITY', cardInstanceId: unit.instanceId });
                       } else {
@@ -920,12 +1246,12 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
                         setSelectedFloatingIds([]);
                         setSelectedTargetId('');
                         setPeekingBoard(false);
-                        setPendingPlay({ mode: 'ACTIVATE_ABILITY', card: unit, requiredCost: actCost });
+                        setPendingPlay({ mode: 'ACTIVATE_ABILITY', card: unit, requiredCost: actInfo.cost });
                       }
                     }}
-                    className="flex-1 py-0.5 text-amber-300 hover:bg-amber-500/20"
+                    className="flex-1 py-0.5 font-semibold text-amber-300 hover:bg-amber-500/20"
                   >
-                    發動{actCost > 0 ? `(${actCost})` : '(0)'}
+                    {actInfo.label}
                   </button>
                 );
               })()}
@@ -955,9 +1281,9 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
           : 'grid min-h-[calc(100vh-64px)] grid-cols-1 gap-2 p-2 lg:h-[calc(100vh-64px)] lg:grid-cols-12'
       }
     >
-      {/* Main Board (9 cols on desktop, full width stack on mobile) */}
+      {/* Main Board (9 cols on desktop, full width stack on mobile) — fills full height with enlarged opponent & player battlefields */}
       <div
-        className={`flex flex-col justify-between gap-2 rounded-xl border border-slate-800 bg-slate-900/50 ${
+        className={`flex flex-col gap-2 rounded-xl border border-slate-800 bg-slate-900/50 ${
           isMobile ? 'p-2' : 'overflow-y-auto p-2.5 lg:col-span-9'
         }`}
       >
@@ -988,10 +1314,10 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
           </div>
         )}
 
-        {/* Opponent Area */}
+        {/* Opponent Area (expanded flex-1 battlefield — no wasted vertical gap!) */}
         {opp && (
           <div
-            className={`flex flex-col gap-2 rounded-xl border p-2.5 transition ${
+            className={`flex flex-1 min-h-[205px] flex-col gap-2.5 rounded-xl border p-3 transition ${
               !isMyTurn
                 ? 'border-rose-500/60 bg-rose-950/15 ring-1 ring-rose-500/30'
                 : 'border-slate-800/80 bg-slate-950/60'
@@ -1052,7 +1378,7 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
                 </button>
               </div>
             </div>
-            <div className="flex gap-2 overflow-x-auto pb-1">
+            <div className="flex flex-1 flex-wrap items-start gap-2.5 overflow-x-auto pb-1">
               {opp.field.map((u) => renderFieldUnit(u, true))}
             </div>
           </div>
@@ -1081,7 +1407,9 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
             </span>
             {attackingSourceId && (
               <span className="animate-pulse rounded-lg bg-rose-500/25 px-2.5 py-1 text-xs font-bold text-rose-200">
-                請點選對手的英雄或隨從作為攻擊目標
+                {selectedWeaponId
+                  ? `⚔️ 已選擇武器「${me?.field.find((w) => w.instanceId === selectedWeaponId)?.nameZh ?? '武器'}」，請點選對手攻擊目標`
+                  : '請點選對手的英雄或隨從作為攻擊目標'}
               </span>
             )}
           </div>
@@ -1210,7 +1538,7 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
         {/* Player Field + Memory + Zones */}
         {me && (
           <div
-            className={`flex flex-col gap-2 rounded-xl border p-2.5 transition ${
+            className={`flex flex-1 flex-col justify-between gap-2 rounded-xl border p-3 transition ${
               isMyTurn
                 ? 'border-[#4fd1c2]/60 bg-[#2f9c8f]/10 ring-1 ring-[#4fd1c2]/30'
                 : 'border-slate-800 bg-slate-950/60'
@@ -1669,13 +1997,18 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
                 if (!req.needsTarget) return null;
                 return (
                   <div className="space-y-2 rounded-xl border border-rose-500/40 bg-rose-950/15 p-3">
-                    <div className="flex items-center gap-2 text-xs font-bold text-rose-300">
+                    <div className="flex flex-wrap items-center gap-2 text-xs font-bold text-rose-300">
                       <span>
                         ① 選擇效果目標（{req.labelZh}）：
                       </span>
                       {req.required && (
                         <span className="rounded bg-rose-500/25 px-1.5 py-0.5 text-[10px] font-bold text-rose-200">
                           必選
+                        </span>
+                      )}
+                      {req.shroudBlockedCount > 0 && (
+                        <span className="rounded bg-teal-600/30 px-2 py-0.5 text-[10px] font-semibold text-teal-200">
+                          ✨ 場上有 {req.shroudBlockedCount} 個單位因「法術護罩 / 萬象護罩」不可成為目標
                         </span>
                       )}
                     </div>
@@ -1814,31 +2147,33 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
                     ② 支付儲備費用（已選 {selectedHandCostIds.length + selectedReservableIds.length} / {pendingPlay.requiredCost} 點，不可超過）：
                   </div>
 
-                  {/* Reservable Objects on Field */}
+                  {/* Reservable Objects on Field (with card art & clear 1-click toggle) */}
                   {me.field.some(
                     (f) =>
                       !f.rested &&
                       f.instanceId !== pendingPlay.card.instanceId &&
-                      /\bReservable\b/i.test((f.effect ?? '').replace(/\*\*/g, '').replace(/\([^)]*\)/g, ' '))
+                      hasClientReservable(me, f)
                   ) && (
-                    <div className="space-y-1.5">
-                      <div className="text-[11px] font-semibold text-amber-300">
-                        可橫置場上「Reservable」物件抵扣 1 點費用：
+                    <div className="space-y-2 rounded-lg border border-cyan-500/40 bg-cyan-950/25 p-2.5">
+                      <div className="text-xs font-bold text-cyan-300">
+                        💧 可橫置場上「Reservable」物件抵扣 1 點儲備費用（已選 {selectedReservableIds.length} 個）：
                       </div>
-                      <div className="flex flex-wrap gap-2">
+                      <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
                         {me.field
                           .filter(
                             (f) =>
                               !f.rested &&
                               f.instanceId !== pendingPlay.card.instanceId &&
-                              /\bReservable\b/i.test((f.effect ?? '').replace(/\*\*/g, '').replace(/\([^)]*\)/g, ' '))
+                              hasClientReservable(me, f)
                           )
                           .map((f) => {
                             const picked = selectedReservableIds.includes(f.instanceId);
                             const totalSelected = selectedHandCostIds.length + selectedReservableIds.length;
                             return (
-                              <button
+                              <div
                                 key={f.instanceId}
+                                onMouseEnter={() => setHoveredCard(f)}
+                                onMouseLeave={() => setHoveredCard(null)}
                                 onClick={() =>
                                   setSelectedReservableIds((prev) =>
                                     picked
@@ -1848,15 +2183,28 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
                                         : prev
                                   )
                                 }
-                                className={`rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition ${
+                                className={`cursor-pointer overflow-hidden rounded-lg border p-1.5 transition ${
                                   picked
-                                    ? 'border-amber-400 bg-amber-500/25 text-amber-200 ring-1 ring-amber-400'
-                                    : 'border-slate-700 bg-slate-900 text-slate-200 hover:border-amber-400/50'
+                                    ? 'border-cyan-400 bg-cyan-500/25 ring-2 ring-cyan-400/70'
+                                    : 'border-slate-700 bg-slate-950 hover:border-cyan-400/60'
                                 }`}
                               >
-                                {picked ? '✓ 已選橫置：' : '橫置抵 1 費：'}
-                                {f.nameZh || f.name}
-                              </button>
+                                <div className="aspect-[63/88] w-full overflow-hidden rounded bg-slate-950">
+                                  {f.imageUrl && (
+                                    <img
+                                      src={f.imageUrl}
+                                      alt={f.name}
+                                      className="h-full w-full object-contain"
+                                    />
+                                  )}
+                                </div>
+                                <div className="mt-1 truncate text-[11px] font-bold text-slate-100">
+                                  {f.nameZh || f.name}
+                                </div>
+                                <div className="text-[10px] font-semibold text-cyan-300">
+                                  {picked ? '✓ 已選橫置 (-1 費)' : '點擊橫置 (-1 費)'}
+                                </div>
+                              </div>
                             );
                           })}
                       </div>
@@ -1950,11 +2298,11 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
         </div>
       )}
 
-      {/* Floating Return Bar when peeking board during Choice / DeckView */}
-      {(me?.pendingChoice || me?.pendingDeckView) && !pendingPlay && peekingBoard && (
+      {/* Floating Return Bar when peeking board during Choice / DeckView / NameCard */}
+      {(me?.pendingChoice || me?.pendingDeckView || me?.pendingNameCard) && !pendingPlay && peekingBoard && (
         <div className="fixed bottom-4 left-1/2 z-50 flex -translate-x-1/2 items-center gap-4 rounded-2xl border border-[#4fd1c2] bg-[#111b38]/95 px-5 py-3 shadow-2xl">
           <span className="text-xs font-bold text-[#4fd1c2]">
-            正在檢視戰場 — 待選擇：{me?.pendingChoice?.sourceName ?? me?.pendingDeckView?.sourceName}
+            正在檢視戰場 — 待選擇：{me?.pendingChoice?.sourceName ?? me?.pendingDeckView?.sourceName ?? me?.pendingNameCard?.sourceName}
           </span>
           <button
             onClick={() => setPeekingBoard(false)}
@@ -2039,7 +2387,13 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
                 </h3>
                 <p className="mt-0.5 text-xs text-slate-300">
                   {me.pendingDeckView.mode === 'SELECT_CARDS'
-                    ? '點擊卡片進行選擇／取消選擇（可選 0 張不放逐）'
+                    ? (me.pendingDeckView.minSelect ?? 0) > 0
+                      ? `請選擇 ${me.pendingDeckView.minSelect}${
+                          me.pendingDeckView.maxSelect && me.pendingDeckView.maxSelect !== me.pendingDeckView.minSelect
+                            ? ` ~ ${me.pendingDeckView.maxSelect}`
+                            : ''
+                        } 張牌`
+                      : '點擊卡片進行選擇／取消選擇（可選 0 張跳過）'
                     : me.pendingDeckView.mode === 'CHOOSE_ONE_MEMORY'
                       ? '請選擇 1 張放入「記憶區」，另一張將自動放到牌庫底'
                       : me.pendingDeckView.mode === 'GLIMPSE'
@@ -2057,13 +2411,18 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
                 </button>
                 {me.pendingDeckView.mode === 'SELECT_CARDS' ? (
                   <button
+                    disabled={
+                      selectedCardIds.length < (me.pendingDeckView.minSelect ?? 0) &&
+                      me.pendingDeckView.cards.length >= (me.pendingDeckView.minSelect ?? 0)
+                    }
                     onClick={() => {
                       sendAction({ type: 'RESOLVE_DECK_VIEW', topIds: selectedCardIds, bottomIds: [] });
                       setHoveredCard(null);
                     }}
-                    className="rounded-lg bg-[#2f9c8f] px-5 py-2 text-xs font-bold text-white hover:bg-[#38b2a3]"
+                    className="rounded-lg bg-[#2f9c8f] px-5 py-2 text-xs font-bold text-white hover:bg-[#38b2a3] disabled:opacity-40"
                   >
-                    確認選擇（{selectedCardIds.length} 張）
+                    確認選擇（{selectedCardIds.length}
+                    {(me.pendingDeckView.minSelect ?? 0) > 0 ? ` / ${me.pendingDeckView.minSelect}` : ''} 張）
                   </button>
                 ) : (
                   me.pendingDeckView.mode !== 'CHOOSE_ONE_MEMORY' && (
@@ -2119,7 +2478,17 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
                     <div className="mb-1.5 flex items-center justify-between text-[11px] font-bold">
                       <span className="text-[#4fd1c2]">
                         {isSelectMode
-                          ? `${c.zone === 'memory' ? '記憶區' : '手牌'} · ${isSelected ? '✓ 已選' : '點擊選擇'}`
+                          ? `${
+                              c.zone === 'field'
+                                ? c.controllerId === playerId
+                                  ? '我方場上'
+                                  : '對手場上'
+                                : c.zone === 'memory'
+                                  ? '記憶區'
+                                  : c.zone === 'graveyard'
+                                    ? '墓地'
+                                    : '手牌'
+                            } · ${isSelected ? '✓ 已選' : '點擊選擇'}`
                           : isBottom
                             ? '牌庫底'
                             : `#${idx + 1} 牌庫頂`}
@@ -2345,6 +2714,316 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
                   {log.textZh}
                 </div>
               ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Declare Card Name Modal (Jianyu, Stifling Gyre, Kingdom's Divide, Crimson Prescience) */}
+      {me?.pendingNameCard && !peekingBoard && (
+        <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/80 p-4">
+          <div className="flex max-h-[90vh] w-full max-w-2xl flex-col gap-3 overflow-hidden rounded-2xl border border-amber-400/60 bg-[#111b38] p-5 shadow-2xl">
+            <div className="flex items-center justify-between gap-2 border-b border-slate-800 pb-3">
+              <div>
+                <h3 className="text-base font-bold text-amber-300">
+                  🏷️ {me.pendingNameCard.sourceName} — 宣告牌名
+                </h3>
+                <p className="mt-0.5 text-xs text-slate-300">{me.pendingNameCard.prompt}</p>
+              </div>
+              <button
+                onClick={() => setPeekingBoard(true)}
+                className="inline-flex items-center gap-1 rounded-lg border border-sky-500/40 bg-sky-500/10 px-3 py-1.5 text-xs font-semibold text-sky-300 hover:bg-sky-500/20"
+              >
+                <Eye className="h-3.5 w-3.5" />
+                查看戰場
+              </button>
+            </div>
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={nameCardQuery}
+                onChange={(e) => setNameCardQuery(e.target.value)}
+                placeholder="輸入英文或中文牌名搜尋（例如 Arcane Blast、Frostbind...）"
+                className="flex-1 rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white placeholder-slate-500 focus:border-amber-400 focus:outline-none"
+                autoFocus
+              />
+              <button
+                disabled={!nameCardQuery.trim()}
+                onClick={() => {
+                  if (!nameCardQuery.trim()) return;
+                  sendAction({ type: 'RESOLVE_NAME_CARD', cardName: nameCardQuery.trim() });
+                }}
+                className="rounded-lg bg-amber-500 px-4 py-2 text-xs font-bold text-slate-950 hover:bg-amber-400 disabled:opacity-40"
+              >
+                直接宣告此名稱
+              </button>
+            </div>
+            <div className="flex-1 overflow-y-auto pr-1">
+              {nameCardLoading ? (
+                <div className="py-8 text-center text-xs text-slate-400">搜尋卡池中...</div>
+              ) : nameCardResults.length === 0 ? (
+                <div className="py-8 text-center text-xs text-slate-400">
+                  找不到符合的卡牌，可直接輸入完整英文牌名並點擊「直接宣告此名稱」。
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                  {nameCardResults.map((c) => (
+                    <button
+                      key={c.slug}
+                      onClick={() =>
+                        sendAction({ type: 'RESOLVE_NAME_CARD', cardName: c.name })
+                      }
+                      className="flex flex-col overflow-hidden rounded-xl border border-slate-700 bg-slate-950 p-1.5 text-left transition hover:border-amber-400 hover:bg-amber-950/20"
+                    >
+                      <div className="aspect-[63/88] w-full overflow-hidden rounded bg-slate-900">
+                        {c.imageUrl && (
+                          <img src={c.imageUrl} alt={c.name} className="h-full w-full object-contain" />
+                        )}
+                      </div>
+                      <div className="mt-1 truncate text-[11px] font-bold text-slate-100">
+                        {c.name}
+                      </div>
+                      {c.translation?.nameZh && c.translation.nameZh !== c.name && (
+                        <div className="truncate text-[10px] text-amber-300">
+                          {c.translation.nameZh}
+                        </div>
+                      )}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Public Reveal Display Banner/Modal (Visible to BOTH Players!) */}
+      {gameState.revealedCards && dismissedRevealId !== gameState.revealedCards.id && (
+        <div className="fixed inset-x-0 top-16 z-40 flex justify-center px-4">
+          <div className="w-full max-w-3xl rounded-2xl border-2 border-amber-400/80 bg-[#0f1934]/95 p-4 shadow-2xl backdrop-blur-md">
+            <div className="flex items-start justify-between gap-3 border-b border-slate-800 pb-2">
+              <div>
+                <h3 className="text-sm font-extrabold text-amber-300">
+                  👁️ 公開展示卡牌 — {gameState.revealedCards.sourceName}（{gameState.revealedCards.playerName}）
+                </h3>
+                <p className="mt-0.5 text-xs text-slate-200">{gameState.revealedCards.noteZh}</p>
+              </div>
+              <button
+                onClick={() => setDismissedRevealId(gameState.revealedCards!.id)}
+                className="rounded-lg bg-slate-800 px-3 py-1 text-xs font-bold text-slate-200 hover:bg-slate-700"
+              >
+                我知道了 (關閉)
+              </button>
+            </div>
+            <div className="mt-3 flex gap-3 overflow-x-auto pb-1">
+              {gameState.revealedCards.cards.length === 0 ? (
+                <div className="py-4 text-xs text-slate-400">（沒有展示任何卡牌）</div>
+              ) : (
+                gameState.revealedCards.cards.map((rc) => (
+                  <div
+                    key={rc.instanceId}
+                    onMouseEnter={() => setHoveredCard(rc)}
+                    onMouseLeave={() => setHoveredCard(null)}
+                    onClick={() => {
+                      const cd = instanceToCardData(rc);
+                      setInspectedCard(cd);
+                      setModalCard(cd);
+                    }}
+                    className="flex w-28 shrink-0 cursor-pointer flex-col overflow-hidden rounded-xl border border-amber-400/50 bg-slate-950 p-1.5 hover:border-[#4fd1c2]"
+                  >
+                    <div className="aspect-[63/88] w-full overflow-hidden rounded bg-slate-900">
+                      {rc.imageUrl && (
+                        <img src={rc.imageUrl} alt={rc.name} className="h-full w-full object-contain" />
+                      )}
+                    </div>
+                    <div className="mt-1 truncate text-[11px] font-bold text-slate-100">
+                      {rc.nameZh || rc.name}
+                    </div>
+                    <div className="text-[10px] font-semibold text-amber-300">
+                      {rc.costReserve !== null ? `R:${rc.costReserve}` : rc.costMemory !== null ? `M:${rc.costMemory}` : ''}
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Champion Lineage Viewer Modal (Inspect Lv.0 / Lv.1 / Lv.2 / Lv.3 cards & effects!) */}
+      {viewingLineageChamp && (
+        <div
+          onClick={() => setViewingLineageChamp(null)}
+          className="fixed inset-0 z-40 flex items-center justify-center bg-black/80 p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="flex max-h-[88vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-purple-500/60 bg-[#111b38] shadow-2xl"
+          >
+            <div className="flex items-center justify-between border-b border-slate-800 px-5 py-3">
+              <div>
+                <h3 className="text-base font-bold text-purple-300">
+                  📜 英雄血脈紀錄 (Champion Lineage) — {viewingLineageChamp.nameZh || viewingLineageChamp.name}
+                </h3>
+                <p className="text-xs text-slate-400">
+                  可檢視各等級（Lv.0 ～ Lv.{viewingLineageChamp.level ?? 0}）的英雄卡面、中文說明、繼承效果與血脈解放（Lineage Release）
+                </p>
+              </div>
+              <button
+                onClick={() => setViewingLineageChamp(null)}
+                className="rounded-lg bg-slate-800 p-1.5 text-slate-300 hover:bg-slate-700"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="flex-1 overflow-y-auto p-4">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-4">
+                {(viewingLineageChamp.lineageCards ?? [viewingLineageChamp]).map((lc, idx, arr) => {
+                  const isTop = idx === arr.length - 1;
+                  const hasLR = !isTop && /Lineage Release/i.test(lc.effect ?? '');
+                  const canTriggerLR =
+                    hasLR &&
+                    viewingLineageChamp.controllerId === playerId &&
+                    isMyPriority &&
+                    (!/\bnegate\b/i.test(lc.effect ?? '') || gameState.stack.length > 0);
+                  return (
+                    <div
+                      key={`${lc.instanceId}-${idx}`}
+                      className={`flex flex-col overflow-hidden rounded-xl border p-2.5 ${
+                        isTop
+                          ? 'border-amber-400 bg-amber-950/20'
+                          : 'border-slate-700 bg-slate-950'
+                      }`}
+                    >
+                      <div className="mb-1.5 flex items-center justify-between text-[11px] font-bold">
+                        <span className="rounded bg-amber-500/90 px-1.5 py-0.5 text-slate-950">
+                          Lv.{lc.level ?? idx}
+                        </span>
+                        <span className="text-slate-400">
+                          {isTop ? '目前表層英雄' : '內層血脈'}
+                        </span>
+                      </div>
+                      <div
+                        onClick={() => {
+                          const cd = instanceToCardData(lc);
+                          setInspectedCard(cd);
+                          setModalCard(cd);
+                        }}
+                        className="aspect-[63/88] w-full cursor-pointer overflow-hidden rounded-lg bg-slate-900"
+                      >
+                        {lc.imageUrl && (
+                          <img
+                            src={lc.imageUrl}
+                            alt={lc.name}
+                            className="h-full w-full object-contain hover:scale-105 transition"
+                          />
+                        )}
+                      </div>
+                      <div className="mt-2 text-xs font-bold text-slate-100">
+                        {lc.nameZh || lc.name}
+                      </div>
+                      <div className="mt-1 whitespace-pre-wrap text-[11px] leading-relaxed text-slate-300">
+                        {lc.effectZh || lc.effect || '（無效果）'}
+                      </div>
+                      {canTriggerLR && (
+                        <button
+                          onClick={() => {
+                            sendAction({
+                              type: 'ACTIVATE_ABILITY',
+                              cardInstanceId: viewingLineageChamp.instanceId,
+                            });
+                            setViewingLineageChamp(null);
+                          }}
+                          className="mt-2 w-full rounded-lg bg-amber-500 py-1.5 text-xs font-bold text-slate-950 hover:bg-amber-400"
+                        >
+                          ⚡ 立即發動血脈解放 (Lineage Release)
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Champion Weapon Attack Picker Modal */}
+      {weaponPickerChampId && me && (
+        <div
+          onClick={() => setWeaponPickerChampId(null)}
+          className="fixed inset-0 z-40 flex items-center justify-center bg-black/80 p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-xl space-y-4 rounded-2xl border border-rose-500/50 bg-[#111b38] p-5 shadow-2xl"
+          >
+            <div className="flex items-center justify-between border-b border-slate-800 pb-2">
+              <h3 className="text-base font-bold text-rose-300">
+                ⚔️ 英雄攻擊 — 請選擇要揮舞的武器
+              </h3>
+              <button
+                onClick={() => setWeaponPickerChampId(null)}
+                className="rounded-lg bg-slate-800 p-1 text-slate-300 hover:bg-slate-700"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+              {me.field
+                .filter(
+                  (w) =>
+                    w.types.includes('WEAPON') &&
+                    (w.durability === null || (w.counters?.['durability'] ?? w.durability) > 0)
+                )
+                .map((w) => {
+                  const wPower = (w.power ?? 0) + w.powerMod + (w.counters?.['buff'] ?? 0);
+                  const wDur = w.counters?.['durability'] ?? w.durability;
+                  return (
+                    <button
+                      key={w.instanceId}
+                      onMouseEnter={() => setHoveredCard(w)}
+                      onMouseLeave={() => setHoveredCard(null)}
+                      onClick={() => {
+                        setSelectedWeaponId(w.instanceId);
+                        setAttackingSourceId(weaponPickerChampId);
+                        setWeaponPickerChampId(null);
+                      }}
+                      className="flex flex-col overflow-hidden rounded-xl border border-rose-500/40 bg-slate-950 p-2 text-left transition hover:border-amber-400 hover:bg-rose-950/20"
+                    >
+                      <div className="aspect-[63/88] w-full overflow-hidden rounded bg-slate-900">
+                        {w.imageUrl && (
+                          <img src={w.imageUrl} alt={w.name} className="h-full w-full object-contain" />
+                        )}
+                      </div>
+                      <div className="mt-1.5 truncate text-xs font-bold text-slate-100">
+                        {w.nameZh || w.name}
+                      </div>
+                      <div className="mt-0.5 flex items-center justify-between text-[11px] font-bold">
+                        <span className="text-rose-300">⚔ +{wPower}</span>
+                        {wDur !== null && <span className="text-orange-300">🔨 耐久 {wDur}</span>}
+                      </div>
+                    </button>
+                  );
+                })}
+            </div>
+            <div className="flex justify-end gap-2 border-t border-slate-800 pt-3">
+              <button
+                onClick={() => {
+                  setSelectedWeaponId(null);
+                  setAttackingSourceId(weaponPickerChampId);
+                  setWeaponPickerChampId(null);
+                }}
+                className="rounded-lg border border-slate-600 bg-slate-800 px-4 py-1.5 text-xs font-semibold text-slate-200 hover:bg-slate-700"
+              >
+                不使用武器（徒手攻擊）
+              </button>
+              <button
+                onClick={() => setWeaponPickerChampId(null)}
+                className="rounded-lg border border-slate-700 px-4 py-1.5 text-xs text-slate-400 hover:bg-slate-800"
+              >
+                取消
+              </button>
             </div>
           </div>
         </div>

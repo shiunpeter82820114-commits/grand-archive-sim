@@ -402,7 +402,7 @@ class RoomManager {
     if (action.type === 'AUTO_PASS_TURN') {
       const player = state.players[playerId];
       if (!player) return { ok: false, error: 'Player not found.' };
-      if (player.pendingChoice || player.pendingDeckView) {
+      if (player.pendingChoice || player.pendingDeckView || player.pendingNameCard) {
         return { ok: false, error: '請先完成目前的選擇視窗！' };
       }
       state.autoPassPlayerId = playerId;
@@ -463,7 +463,8 @@ class RoomManager {
           state,
           playerId,
           String(action.attackerInstanceId),
-          String(action.targetInstanceId)
+          String(action.targetInstanceId),
+          action.weaponInstanceId ? String(action.weaponInstanceId) : undefined
         );
         break;
       case 'INTERCEPT':
@@ -489,6 +490,13 @@ class RoomManager {
         break;
       case 'RESOLVE_CHOICE':
         result = GameEngine.resolveChoice(state, playerId, String(action.optionId));
+        break;
+      case 'RESOLVE_NAME_CARD':
+        result = GameEngine.resolveNameCard(state, playerId, String(action.cardName ?? ''));
+        break;
+      case 'DISMISS_REVEAL':
+        state.revealedCards = null;
+        result = { ok: true };
         break;
       case 'PASS':
         result = GameEngine.passPriority(state, playerId);
@@ -528,7 +536,7 @@ class RoomManager {
         state.autoPassTurnNumber = null;
         break;
       }
-      if (state.stack.length > 0 || state.phase === 'COMBAT_DEFEND' || p.pendingChoice || p.pendingDeckView) {
+      if (state.stack.length > 0 || state.phase === 'COMBAT_DEFEND' || p.pendingChoice || p.pendingDeckView || p.pendingNameCard) {
         state.autoPassPlayerId = null;
         state.autoPassTurnNumber = null;
         GameEngine.addLog(
@@ -557,11 +565,18 @@ class RoomManager {
     const state = room.gameState;
     if (!state || state.winnerId || depth > 25) return;
     const botSeat = room.seats.find((s) => s.isBot);
-    if (!botSeat || state.priorityPlayerId !== botSeat.playerId) return;
+    if (!botSeat) return;
+    const botState = state.players[botSeat.playerId];
+    const hasPendingPrompt = Boolean(
+      botState?.pendingChoice || botState?.pendingDeckView || botState?.pendingNameCard
+    );
+    if (state.priorityPlayerId !== botSeat.playerId && !hasPendingPrompt) return;
 
     setTimeout(() => {
       if (!room.gameState || room.gameState.winnerId) return;
-      if (room.gameState.priorityPlayerId !== botSeat.playerId) return;
+      const bs = room.gameState.players[botSeat.playerId];
+      const stillPending = Boolean(bs?.pendingChoice || bs?.pendingDeckView || bs?.pendingNameCard);
+      if (room.gameState.priorityPlayerId !== botSeat.playerId && !stillPending) return;
 
       const acted = BotPlayer.step(room.gameState, botSeat.playerId);
       if (room.gameState.winnerId) {
@@ -571,7 +586,9 @@ class RoomManager {
       if (acted) {
         this.runAutoPassLoop(room);
         this.broadcastRoom(room);
-        if (room.gameState.priorityPlayerId === botSeat.playerId && !room.gameState.winnerId) {
+        const bsAfter = room.gameState.players[botSeat.playerId];
+        const morePending = Boolean(bsAfter?.pendingChoice || bsAfter?.pendingDeckView || bsAfter?.pendingNameCard);
+        if ((room.gameState.priorityPlayerId === botSeat.playerId || morePending) && !room.gameState.winnerId) {
           this.scheduleBotTurn(room, depth + 1);
         }
       }

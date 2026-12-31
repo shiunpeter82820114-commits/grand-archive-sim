@@ -17,8 +17,12 @@ import {
   getActivatedAbility,
   getCardDataFromCache,
   getTargetRequirement,
+  hasEffectiveOmnishroud,
+  hasEffectiveReservable,
+  hasEffectiveSpellshroud,
   hasEnabledElements,
   hasKeyword,
+  matchesClassBonus,
   resolveAutomaticEffect,
   resolveEffectClause,
   type EffectContext,
@@ -165,6 +169,7 @@ export class GameEngine {
         champ.zone = 'field';
         champ.lineage = [champ.name];
         champ.lineageElements = [...champ.elements];
+        champ.lineageCards = [{ ...champ, lineageCards: undefined }];
         field.push(champ);
         championInstanceId = champ.instanceId;
       }
@@ -400,6 +405,373 @@ export class GameEngine {
     };
   }
 
+  static openNameCard(
+    state: GameState,
+    playerId: string,
+    slug: string,
+    sourceInstanceId: string,
+    sourceName: string,
+    prompt: string,
+    filterType?: string,
+    payload?: Record<string, unknown>
+  ): void {
+    const player = state.players[playerId];
+    if (!player) return;
+    player.pendingNameCard = {
+      id: uuid(),
+      slug,
+      sourceInstanceId,
+      sourceName,
+      prompt,
+      filterType,
+      payload,
+    };
+    this.addLog(
+      state,
+      `${player.name} is choosing a card name for ${sourceName}.`,
+      `${player.name} 正在為 ${sourceName} 宣告一個牌名...`,
+      playerId
+    );
+  }
+
+  static resolveNameCard(
+    state: GameState,
+    playerId: string,
+    cardName: string
+  ): { ok: boolean; error?: string } {
+    const player = state.players[playerId];
+    if (!player || !player.pendingNameCard) {
+      return { ok: false, error: '目前沒有待宣告牌名的效果。' };
+    }
+    const trimmed = cardName.trim();
+    if (!trimmed) {
+      return { ok: false, error: '請輸入或選擇一個有效的卡牌名稱！' };
+    }
+    const { slug, sourceInstanceId, sourceName } = player.pendingNameCard;
+    player.pendingNameCard = null;
+
+    if (slug === 'jianyu-fates-premonition' || slug === 'stifling-gyre') {
+      const src =
+        player.field.find((c) => c.instanceId === sourceInstanceId) ??
+        player.field.find((c) => c.slug === slug && !c.chosenCardName);
+      if (src) {
+        src.chosenCardName = trimmed;
+      }
+      if (slug === 'jianyu-fates-premonition') {
+        const phanCnt = player.field.filter((c) => c.types.includes('PHANTASIA')).length;
+        this.addLog(
+          state,
+          `${sourceName}: named "${trimmed}" (cards with that name cost ${2 + phanCnt} more to activate).`,
+          `${sourceName} 已宣告牌名「${trimmed}」！（目前所有同名牌啟動費用 +${2 + phanCnt}，隨幻象數量動態調整）`,
+          playerId
+        );
+      } else {
+        this.addLog(
+          state,
+          `${sourceName}: named ally "${trimmed}" (On Enter triggers negated unless controller pays 4).`,
+          `${sourceName} 已宣告盟友牌名「${trimmed}」！（其進場觸發除非支付 (4) 否則無效）`,
+          playerId
+        );
+      }
+      return { ok: true };
+    }
+
+    if (slug === 'kingdoms-divide') {
+      state.namedCardTaxes = [
+        ...(state.namedCardTaxes ?? []),
+        {
+          cardName: trimmed,
+          extraCost: 2,
+          expiresOnTurnOfPlayerId: playerId,
+          sourceName,
+        },
+      ];
+      this.addLog(
+        state,
+        `${sourceName}: named "${trimmed}" (costs 2 more to activate until your next turn).`,
+        `${sourceName} 已宣告牌名「${trimmed}」！（直到你下個回合開始，同名牌費用 +2）`,
+        playerId
+      );
+      return { ok: true };
+    }
+
+    if (slug === 'crimson-prescience') {
+      state.preventDamageByName = [
+        ...(state.preventDamageByName ?? []),
+        { cardName: trimmed, playerId },
+      ];
+      this.addLog(
+        state,
+        `${sourceName}: named "${trimmed}" (damage from sources with that name prevented until end of turn).`,
+        `${sourceName} 已宣告牌名「${trimmed}」！（本回合防止來自「${trimmed}」對英雄的所有傷害）`,
+        playerId
+      );
+      return { ok: true };
+    }
+
+    this.addLog(
+      state,
+      `${sourceName}: named "${trimmed}".`,
+      `${sourceName} 已宣告牌名「${trimmed}」。`,
+      playerId
+    );
+    return { ok: true };
+  }
+
+  static revealCardsToAll(
+    state: GameState,
+    playerId: string,
+    sourceName: string,
+    cards: CardInstance[],
+    noteZh: string
+  ): void {
+    const player = state.players[playerId];
+    if (!player) return;
+    const snapshots = cards.map((c) => ({ ...c, lineageCards: undefined }));
+    state.revealedCards = {
+      id: uuid(),
+      sourceName,
+      playerId,
+      playerName: player.name,
+      cards: snapshots,
+      noteZh,
+    };
+    const names = snapshots.map((c) => `${c.nameZh || c.name}(R:${c.costReserve ?? '-'})`).join('、');
+    this.addLog(
+      state,
+      `[REVEAL] ${player.name} revealed ${snapshots.length} card(s) via ${sourceName}: ${snapshots.map((c) => c.name).join(', ')}`,
+      `👁️【公開展示】${player.name} 因 ${sourceName} 向雙方展示 ${snapshots.length} 張牌：${names || '（無）'} — ${noteZh}`,
+      playerId
+    );
+  }
+
+  static triggerOnNegated(state: GameState, casterId: string, targetControllerId: string): void {
+    const caster = state.players[casterId];
+    if (!caster) return;
+    if (casterId !== targetControllerId) {
+      for (const f of caster.field) {
+        if (f.slug === 'moonveil-android' && matchesClassBonus(caster, f)) {
+          f.counters['buff'] = (f.counters['buff'] ?? 0) + 2;
+          this.buffUnit(state, f.instanceId, 2, 2);
+          this.addLog(
+            state,
+            'Moonveil Android [Class Bonus]: negated opposing activation -> +2 buff counters!',
+            'Moonveil Android【職業加成】：反擊對手卡牌，獲得 2 個 buff 指示物！',
+            casterId
+          );
+        }
+      }
+    }
+    for (const f of caster.field) {
+      if (f.slug === 'the-constellatory-spire' && !f.rested) {
+        this.openChoice(
+          state,
+          casterId,
+          'constellatory-spire-trigger',
+          'The Constellatory Spire',
+          '你剛剛反擊了一張牌！是否橫置 The Constellatory Spire 對對手勇者造成 2 點傷害？',
+          [
+            { id: 'yes', label: '是，橫置並造成 2 點傷害' },
+            { id: 'no', label: '否，保持甦醒' },
+          ],
+          { sourceInstanceId: f.instanceId }
+        );
+      }
+    }
+  }
+
+  static triggerOnObjectEntered(state: GameState, controllerId: string, enteredCard: CardInstance): void {
+    for (const pid of state.playerOrder) {
+      const pl = state.players[pid];
+      if (!pl) continue;
+      for (const f of [...pl.field]) {
+        if (f.instanceId === enteredCard.instanceId && f.slug !== 'meadowbloom-dryad') continue;
+
+        // Crystalline Mirror: "Whenever a phantasia enters the field under your control, glimpse 1."
+        if (
+          f.slug === 'crystalline-mirror' &&
+          pid === controllerId &&
+          enteredCard.types.includes('PHANTASIA')
+        ) {
+          this.openDeckView(state, pid, 1, 'GLIMPSE', 'Crystalline Mirror（幻象進場觸發）', 0);
+          this.addLog(
+            state,
+            `Crystalline Mirror triggered by ${enteredCard.name} -> Glimpse 1.`,
+            `Crystalline Mirror 觸發（幻象 ${enteredCard.nameZh} 進場）→ 窺視 1（Glimpse 1）！`,
+            pid
+          );
+        }
+
+        // Wildgrowth Fatestone: "[Guo Jia Bonus] Whenever another wind element object enters the field under your control, put a buff counter on Wildgrowth Fatestone. Then if 6+, you may transform it."
+        if (
+          f.slug === 'wildgrowth-fatestone' &&
+          pid === controllerId &&
+          enteredCard.elements.some((e) => e.toUpperCase() === 'WIND')
+        ) {
+          const champ = pl.field.find((c) => c.instanceId === pl.championInstanceId);
+          if (champ && /Guo Jia/i.test(champ.name)) {
+            f.counters['buff'] = (f.counters['buff'] ?? 0) + 1;
+            this.addLog(
+              state,
+              `Wildgrowth Fatestone: wind object entered -> buff counter (${f.counters['buff']}/6).`,
+              `Wildgrowth Fatestone 觸發（風屬性物件進場）：放置 1 個 buff 指示物（${f.counters['buff']}/6）！`,
+              pid
+            );
+            if (f.counters['buff'] >= 6) {
+              this.openChoice(
+                state,
+                pid,
+                'wildgrowth-fatestone-transform',
+                'Wildgrowth Fatestone',
+                `Wildgrowth Fatestone 已有 ${f.counters['buff']} 個 buff 指示物，是否立即轉化？`,
+                [
+                  { id: 'yes', label: '是，立即轉化' },
+                  { id: 'no', label: '否，暫不轉化' },
+                ],
+                { sourceInstanceId: f.instanceId }
+              );
+            }
+          }
+        }
+
+        // Wildgrowth Feline: "[Class Bonus] Whenever another Animal and/or Beast ally enters under your control, put a buff counter on CARDNAME."
+        if (
+          f.slug === 'wildgrowth-feline' &&
+          pid === controllerId &&
+          enteredCard.types.includes('ALLY') &&
+          (enteredCard.subtypes.includes('ANIMAL') || enteredCard.subtypes.includes('BEAST')) &&
+          matchesClassBonus(pl, f)
+        ) {
+          f.counters['buff'] = (f.counters['buff'] ?? 0) + 1;
+          this.buffUnit(state, f.instanceId, 1, 1);
+        }
+
+        // Fraternal Garrison: "[Jin Bonus] Whenever another ally enters under your control, +1 power EOT."
+        if (
+          f.slug === 'fraternal-garrison' &&
+          pid === controllerId &&
+          enteredCard.types.includes('ALLY')
+        ) {
+          const champ = pl.field.find((c) => c.instanceId === pl.championInstanceId);
+          if (champ && /Jin/i.test(champ.name)) {
+            this.buffUnit(state, f.instanceId, 1, 0);
+          }
+        }
+
+        // Airship Captain: "Whenever a domain enters under your control, deal 2 damage to target champion."
+        if (
+          f.slug === 'airship-captain' &&
+          pid === controllerId &&
+          enteredCard.types.includes('DOMAIN')
+        ) {
+          const oppId = state.playerOrder.find((id) => id !== pid);
+          const oppChampId = oppId ? state.players[oppId]?.championInstanceId : null;
+          if (oppChampId) this.dealDamage(state, oppChampId, 2, 'Airship Captain');
+        }
+
+        // Mad Tea Party: "Whenever an ally enters the field, recover 1."
+        if (f.slug === 'mad-tea-party' && enteredCard.types.includes('ALLY')) {
+          if (pl.championInstanceId) this.healUnit(state, pl.championInstanceId, 1);
+        }
+
+        // Meadowbloom Dryad: "[Class Bonus] Whenever CARDNAME or another ally enters under your control, put a buff counter on target ally."
+        if (
+          f.slug === 'meadowbloom-dryad' &&
+          pid === controllerId &&
+          enteredCard.types.includes('ALLY') &&
+          matchesClassBonus(pl, f)
+        ) {
+          enteredCard.counters['buff'] = (enteredCard.counters['buff'] ?? 0) + 1;
+          this.buffUnit(state, enteredCard.instanceId, 1, 1);
+        }
+
+        // Forest Cake: "[Class Bonus] Whenever an Animal or Beast ally enters under your control, you may sacrifice CARDNAME. If you do, put a buff counter on that ally."
+        if (
+          f.slug === 'forest-cake' &&
+          pid === controllerId &&
+          enteredCard.types.includes('ALLY') &&
+          (enteredCard.subtypes.includes('ANIMAL') || enteredCard.subtypes.includes('BEAST')) &&
+          matchesClassBonus(pl, f)
+        ) {
+          this.openChoice(
+            state,
+            pid,
+            'forest-cake-trigger',
+            'Forest Cake',
+            `${enteredCard.nameZh} 進場！是否犧牲 Forest Cake 並在它身上放置 1 個 buff 指示物？`,
+            [
+              { id: 'yes', label: '是，犧牲並放置 1 個 buff 指示物' },
+              { id: 'no', label: '否' },
+            ],
+            { sourceInstanceId: f.instanceId, allyInstanceId: enteredCard.instanceId }
+          );
+        }
+
+        // Hot Cake: "Whenever an ally enters the field, you may sacrifice CARDNAME. If you do, +3 power EOT."
+        if (f.slug === 'hot-cake' && enteredCard.types.includes('ALLY')) {
+          this.openChoice(
+            state,
+            pid,
+            'hot-cake-trigger',
+            'Hot Cake',
+            `${enteredCard.nameZh} 進場！是否犧牲 Hot Cake 使其本回合攻擊力 +3？`,
+            [
+              { id: 'yes', label: '是，犧牲並 +3 攻擊力' },
+              { id: 'no', label: '否' },
+            ],
+            { sourceInstanceId: f.instanceId, allyInstanceId: enteredCard.instanceId }
+          );
+        }
+
+        // Krustallan Ruins: "Whenever an ally enters under a player's control, rest that ally unless that player pays (1)."
+        if (f.slug === 'krustallan-ruins' && enteredCard.types.includes('ALLY') && !enteredCard.rested) {
+          const ctrlPlayer = state.players[controllerId];
+          const canPay =
+            (ctrlPlayer?.hand.length ?? 0) +
+              (ctrlPlayer?.field.filter((u) => !u.rested && hasEffectiveReservable(ctrlPlayer, u)).length ?? 0) >=
+            1;
+          this.openChoice(
+            state,
+            controllerId,
+            'krustallan-ruins-trigger',
+            'Krustallan Ruins',
+            `因場上的 Krustallan Ruins，${enteredCard.nameZh} 進場時除非支付 (1)，否則將橫置！`,
+            [
+              ...(canPay ? [{ id: 'pay', label: '支付 (1)（保持甦醒）' }] : []),
+              { id: 'rest', label: '不支付（將該盟友橫置）' },
+            ],
+            { allyInstanceId: enteredCard.instanceId }
+          );
+        }
+      }
+    }
+  }
+
+  static triggerOnChampionLevelUp(state: GameState, playerId: string, newChamp: CardInstance): void {
+    const player = state.players[playerId];
+    if (!player) return;
+    for (const f of [...player.field]) {
+      if (f.slug === 'hydrating-fractal' && player.championInstanceId) {
+        this.healUnit(state, player.championInstanceId, 1);
+      }
+      if (f.slug === 'fractal-of-waves' && (newChamp.level ?? 0) === 3) {
+        this.openChoice(
+          state,
+          playerId,
+          'fractal-of-waves-trigger',
+          'Fractal of Waves',
+          '勇者升至 Lv.3！是否犧牲 Fractal of Waves 以抽 2 張牌放入記憶區？',
+          [
+            { id: 'yes', label: '是，犧牲並抽 2 張牌放入記憶區' },
+            { id: 'no', label: '否' },
+          ],
+          { sourceInstanceId: f.instanceId }
+        );
+      }
+    }
+    this.triggerAngelicChannelingReturn(state, playerId, newChamp);
+  }
+
   static makeEffectContext(
     state: GameState,
     source: CardInstance | undefined,
@@ -423,6 +795,11 @@ export class GameEngine {
         this.openCardSelect(state, pid, slug, sn, cards, minS, maxS, pl),
       openChoice: (pid, slug, sn, pr, opts, pl) =>
         this.openChoice(state, pid, slug, sn, pr, opts, pl),
+      openNameCard: (pid, slug, srcId, sn, pr, ft, pl) =>
+        this.openNameCard(state, pid, slug, srcId, sn, pr, ft, pl),
+      revealCards: (pid, sn, cards, note) => this.revealCardsToAll(state, pid, sn, cards, note),
+      onNegated: (casterId, targetCtrlId) => this.triggerOnNegated(state, casterId, targetCtrlId),
+      onObjectEntered: (ctrlId, card) => this.triggerOnObjectEntered(state, ctrlId, card),
       banishFromMemory: (pid, idxs) => this.banishFromMemory(state, pid, idxs),
       levelUpChampion: (pid) => this.levelUpChampion(state, pid),
       transformCard: (tid, wakeUp) => this.transformCard(state, tid, wakeUp),
@@ -601,6 +978,7 @@ export class GameEngine {
             card.zone = 'banishment';
             player.banishment.push(card);
           }
+          if (casterId) this.triggerOnNegated(state, casterId, playerId);
           this.addLog(
             state,
             `Acquiescing Rejection negated and banished ${negated.name}!`,
@@ -612,37 +990,260 @@ export class GameEngine {
       return { ok: true };
     }
 
-    if (slug === 'frostbind-opp') {
+    if (slug === 'negate-pay-unless' || slug === 'frostbind-opp') {
       const targetStackId = typeof payload?.targetStackId === 'string' ? payload.targetStackId : '';
       const casterId = typeof payload?.casterId === 'string' ? payload.casterId : '';
-      if (optionId === 'pay_2' && player.hand.length >= 2) {
-        const moved = player.hand.splice(0, 2);
-        for (const c of moved) {
-          c.zone = 'memory';
-          player.memory.push(c);
+      const payCost = typeof payload?.payCost === 'number' ? payload.payCost : 2;
+      const dest = (payload?.destination as 'graveyard' | 'banishment' | 'memory' | 'materialDeck') || 'banishment';
+      const srcLabel = typeof payload?.sourceLabel === 'string' ? payload.sourceLabel : sourceName;
+      const glimpseOnNegate = typeof payload?.glimpseOnNegate === 'number' ? payload.glimpseOnNegate : 0;
+
+      if (optionId === 'pay' || optionId === 'pay_2') {
+        if (payCost === 0) {
+          this.addLog(
+            state,
+            `${player.name} paid (0) to prevent ${srcLabel} negate.`,
+            `${player.name} 支付了 (0)，保住堆疊上的卡牌不被 ${srcLabel} 反擊！`,
+            playerId
+          );
+          return { ok: true };
         }
+        const awakeReservables = player.field.filter(
+          (f) => !f.rested && hasEffectiveReservable(player, f)
+        );
+        const payCandidates = [...awakeReservables, ...player.hand];
+        if (payCandidates.length >= payCost) {
+          this.openCardSelect(
+            state,
+            playerId,
+            'negate-pay-select',
+            `${srcLabel}：選擇 ${payCost} 張支付 (${payCost})（手牌進記憶區／場上 Reservable 橫置）`,
+            payCandidates,
+            payCost,
+            payCost,
+            {
+              targetStackId,
+              casterId,
+              payCost,
+              destination: dest,
+              sourceLabel: srcLabel,
+              glimpseOnNegate,
+            }
+          );
+          return { ok: true };
+        }
+      }
+      // Otherwise negate!
+      const idx = state.stack.findIndex((it) => it.id === targetStackId);
+      if (idx >= 0) {
+        const [negated] = state.stack.splice(idx, 1);
+        const card = negated.payload?.card as CardInstance | undefined;
+        if (card && (negated.kind === 'CARD' || negated.kind === 'MATERIALIZE')) {
+          card.zone = dest;
+          player[dest].push(card);
+        }
+        if (casterId) this.triggerOnNegated(state, casterId, playerId);
+        const destZh =
+          dest === 'banishment' ? '並放逐' : dest === 'memory' ? '並放回記憶區' : '';
         this.addLog(
           state,
-          `${player.name} paid (2) to prevent Frostbind negate.`,
-          `${player.name} 支付了 (2)（放 2 張進記憶區），保住堆疊上的卡牌不被反擊！`,
+          `${srcLabel} negated ${negated.name} (${dest})!`,
+          `${srcLabel} 反擊${destZh}了 ${negated.nameZh}！`,
+          casterId || playerId
+        );
+        if (glimpseOnNegate > 0 && casterId) {
+          this.openDeckView(state, casterId, glimpseOnNegate, 'GLIMPSE', srcLabel, 0);
+        }
+      }
+      return { ok: true };
+    }
+
+    if (slug === 'negate-damage-unless') {
+      const targetStackId = typeof payload?.targetStackId === 'string' ? payload.targetStackId : '';
+      const casterId = typeof payload?.casterId === 'string' ? payload.casterId : '';
+      const dmg = typeof payload?.damage === 'number' ? payload.damage : 1;
+      const srcLabel = typeof payload?.sourceLabel === 'string' ? payload.sourceLabel : sourceName;
+      if (optionId === 'take_damage' && champ) {
+        champ.damage += dmg; // Unpreventable damage
+        this.addLog(
+          state,
+          `${player.name}'s champion took ${dmg} unpreventable damage to prevent ${srcLabel}.`,
+          `${player.name} 選擇讓英雄承受 ${dmg} 點不可防止傷害，保住堆疊上的卡牌不被 ${srcLabel} 反擊！`,
           playerId
         );
+        this.checkStateBasedActions(state);
       } else {
         const idx = state.stack.findIndex((it) => it.id === targetStackId);
         if (idx >= 0) {
           const [negated] = state.stack.splice(idx, 1);
           const card = negated.payload?.card as CardInstance | undefined;
-          if (card) {
-            card.zone = 'banishment';
-            player.banishment.push(card);
+          if (card && negated.kind === 'CARD') {
+            card.zone = 'graveyard';
+            player.graveyard.push(card);
           }
+          if (casterId) this.triggerOnNegated(state, casterId, playerId);
           this.addLog(
             state,
-            `Frostbind negated and banished ${negated.name}!`,
-            `Frostbind 反擊並放逐了 ${negated.nameZh}！`,
+            `${srcLabel} negated ${negated.name}!`,
+            `${srcLabel} 反擊了 ${negated.nameZh}！`,
             casterId || playerId
           );
         }
+      }
+      return { ok: true };
+    }
+
+    if (slug === 'modal-bullets') {
+      const bullets = Array.isArray(payload?.bullets) ? (payload.bullets as string[]) : [];
+      const srcId = typeof payload?.sourceInstanceId === 'string' ? payload.sourceInstanceId : undefined;
+      const srcCard = srcId ? this.findCardAnywhere(state, srcId)?.card : undefined;
+      const targetIds = Array.isArray(payload?.targetIds) ? (payload.targetIds as string[]) : [];
+      const indices = optionId
+        .replace(/^b_/, '')
+        .split('_')
+        .map((n) => parseInt(n, 10))
+        .filter((n) => !Number.isNaN(n) && n >= 0 && n < bullets.length);
+      for (const bi of indices) {
+        const syntheticItem: StackItem = {
+          id: uuid(),
+          sourceInstanceId: srcId,
+          slug: srcCard?.slug ?? slug,
+          name: sourceName,
+          nameZh: sourceName,
+          controllerId: playerId,
+          kind: 'TRIGGER',
+          targetIds,
+          description: sourceName,
+          descriptionZh: sourceName,
+        };
+        resolveEffectClause(
+          bullets[bi],
+          this.makeEffectContext(state, srcCard, syntheticItem, playerId),
+          true
+        );
+      }
+      this.checkStateBasedActions(state);
+      return { ok: true };
+    }
+
+    if (slug === 'constellatory-spire-trigger') {
+      if (optionId === 'yes') {
+        const srcId = typeof payload?.sourceInstanceId === 'string' ? payload.sourceInstanceId : '';
+        const spire = player.field.find((f) => f.instanceId === srcId);
+        const oppId = state.playerOrder.find((id) => id !== playerId);
+        const oppChampId = oppId ? state.players[oppId]?.championInstanceId : null;
+        if (spire && !spire.rested && oppChampId) {
+          spire.rested = true;
+          this.dealDamage(state, oppChampId, 2, 'The Constellatory Spire');
+        }
+      }
+      return { ok: true };
+    }
+
+    if (slug === 'wildgrowth-fatestone-transform') {
+      if (optionId === 'yes') {
+        const srcId = typeof payload?.sourceInstanceId === 'string' ? payload.sourceInstanceId : '';
+        if (srcId) this.transformCard(state, srcId);
+      }
+      return { ok: true };
+    }
+
+    if (slug === 'forest-cake-trigger') {
+      if (optionId === 'yes') {
+        const srcId = typeof payload?.sourceInstanceId === 'string' ? payload.sourceInstanceId : '';
+        const allyId = typeof payload?.allyInstanceId === 'string' ? payload.allyInstanceId : '';
+        if (srcId) this.moveUnitToZone(state, srcId, 'graveyard');
+        const ally = allyId ? this.findCardAnywhere(state, allyId)?.card : undefined;
+        if (ally) {
+          ally.counters['buff'] = (ally.counters['buff'] ?? 0) + 1;
+          this.buffUnit(state, ally.instanceId, 1, 1);
+        }
+      }
+      return { ok: true };
+    }
+
+    if (slug === 'hot-cake-trigger') {
+      if (optionId === 'yes') {
+        const srcId = typeof payload?.sourceInstanceId === 'string' ? payload.sourceInstanceId : '';
+        const allyId = typeof payload?.allyInstanceId === 'string' ? payload.allyInstanceId : '';
+        if (srcId) this.moveUnitToZone(state, srcId, 'graveyard');
+        if (allyId) this.buffUnit(state, allyId, 3, 0);
+      }
+      return { ok: true };
+    }
+
+    if (slug === 'krustallan-ruins-trigger') {
+      const allyId = typeof payload?.allyInstanceId === 'string' ? payload.allyInstanceId : '';
+      if (optionId === 'pay') {
+        const awakeRes = player.field.find((f) => !f.rested && hasEffectiveReservable(player, f));
+        if (awakeRes) {
+          awakeRes.rested = true;
+          this.addLog(state, `${player.name} rested ${awakeRes.name} to pay (1) for Krustallan Ruins.`, `${player.name} 橫置 ${awakeRes.nameZh} 支付 (1)，盟友保持甦醒！`, playerId);
+        } else if (player.hand.length > 0) {
+          const c = player.hand.shift()!;
+          c.zone = 'memory';
+          player.memory.push(c);
+          this.addLog(state, `${player.name} paid (1) for Krustallan Ruins.`, `${player.name} 支付 (1)，盟友保持甦醒！`, playerId);
+        } else if (allyId) {
+          this.restUnit(state, allyId, true);
+        }
+      } else if (allyId) {
+        this.restUnit(state, allyId, true);
+      }
+      return { ok: true };
+    }
+
+    if (slug === 'fractal-of-waves-trigger') {
+      if (optionId === 'yes') {
+        const srcId = typeof payload?.sourceInstanceId === 'string' ? payload.sourceInstanceId : '';
+        if (srcId) {
+          this.moveUnitToZone(state, srcId, 'graveyard');
+          this.drawIntoMemory(state, playerId, 2);
+          this.addLog(state, 'Fractal of Waves sacrificed -> drew 2 cards into memory.', 'Fractal of Waves 犧牲並抽了 2 張牌放入記憶區！', playerId);
+        }
+      }
+      return { ok: true };
+    }
+
+    if (slug === 'stifling-gyre-trigger') {
+      const cardId = typeof payload?.allyInstanceId === 'string' ? payload.allyInstanceId : '';
+      const allyCard = cardId ? this.findCardAnywhere(state, cardId)?.card : undefined;
+      if (optionId === 'pay' && player.hand.length >= 4) {
+        for (let i = 0; i < 4; i++) {
+          const c = player.hand.shift()!;
+          c.zone = 'memory';
+          player.memory.push(c);
+        }
+        this.addLog(
+          state,
+          `${player.name} paid (4) for Stifling Gyre -> ${allyCard?.name ?? 'ally'} On Enter resolves!`,
+          `${player.name} 支付了 (4)，成功保住 ${allyCard?.nameZh ?? '盟友'} 的進場效果！`,
+          playerId
+        );
+        if (allyCard) {
+          const syntheticItem: StackItem = {
+            id: uuid(),
+            sourceInstanceId: allyCard.instanceId,
+            slug: allyCard.slug,
+            name: allyCard.name,
+            nameZh: allyCard.nameZh,
+            controllerId: playerId,
+            kind: 'CARD',
+            targetIds: Array.isArray(payload?.targetIds) ? (payload.targetIds as string[]) : [],
+            description: allyCard.name,
+            descriptionZh: allyCard.nameZh,
+            cardSnapshot: allyCard,
+            payload: { card: allyCard },
+          };
+          resolveAutomaticEffect(this.makeEffectContext(state, allyCard, syntheticItem, playerId));
+        }
+      } else {
+        this.addLog(
+          state,
+          `Stifling Gyre negated ${allyCard?.name ?? 'ally'}'s On Enter trigger!`,
+          `Stifling Gyre 反擊了 ${allyCard?.nameZh ?? '盟友'} 的進場觸發！`,
+          playerId
+        );
       }
       return { ok: true };
     }
@@ -917,8 +1518,136 @@ export class GameEngine {
 
     if (mode === 'SELECT_CARDS') {
       const limit = maxSelect ?? cards.length;
+      const minReq = player.pendingDeckView.minSelect ?? 0;
       const chosenIds = topIds.slice(0, limit);
+      if (chosenIds.length < minReq && cards.length >= minReq) {
+        return { ok: false, error: `必須至少選擇 ${minReq} 張牌（目前僅選了 ${chosenIds.length} 張）！` };
+      }
       player.pendingDeckView = null;
+
+      if (slug === 'negate-pay-select') {
+        const targetStackId = typeof payload?.targetStackId === 'string' ? payload.targetStackId : '';
+        const casterId = typeof payload?.casterId === 'string' ? payload.casterId : '';
+        const payCost = typeof payload?.payCost === 'number' ? payload.payCost : 1;
+        const dest = (payload?.destination as 'graveyard' | 'banishment' | 'memory' | 'materialDeck') || 'banishment';
+        const srcLabel = typeof payload?.sourceLabel === 'string' ? payload.sourceLabel : sourceName;
+        const glimpseOnNegate = typeof payload?.glimpseOnNegate === 'number' ? payload.glimpseOnNegate : 0;
+
+        if (chosenIds.length === payCost) {
+          let paidCount = 0;
+          for (const id of chosenIds) {
+            const fObj = player.field.find((f) => f.instanceId === id && !f.rested && hasEffectiveReservable(player, f));
+            if (fObj) {
+              fObj.rested = true;
+              paidCount++;
+              this.addLog(state, `${player.name} rested ${fObj.name} (Reservable) to pay 1 for ${srcLabel}.`, `${player.name} 橫置 ${fObj.nameZh}（Reservable）支付 1 點費用。`, playerId);
+            } else {
+              const hIdx = player.hand.findIndex((c) => c.instanceId === id);
+              if (hIdx >= 0) {
+                const [c] = player.hand.splice(hIdx, 1);
+                c.zone = 'memory';
+                player.memory.push(c);
+                paidCount++;
+              }
+            }
+          }
+          if (paidCount === payCost) {
+            this.addLog(
+              state,
+              `${player.name} paid (${payCost}) to prevent ${srcLabel} negate!`,
+              `${player.name} 已支付 (${payCost})，成功保住堆疊上的卡牌不被 ${srcLabel} 反擊！`,
+              playerId
+            );
+            return { ok: true };
+          }
+        }
+        // Fallback: negate if payment incomplete
+        const idx = state.stack.findIndex((it) => it.id === targetStackId);
+        if (idx >= 0) {
+          const [negated] = state.stack.splice(idx, 1);
+          const card = negated.payload?.card as CardInstance | undefined;
+          if (card && (negated.kind === 'CARD' || negated.kind === 'MATERIALIZE')) {
+            card.zone = dest;
+            player[dest].push(card);
+          }
+          if (casterId) this.triggerOnNegated(state, casterId, playerId);
+          this.addLog(
+            state,
+            `${srcLabel} negated ${negated.name}!`,
+            `${srcLabel} 反擊了 ${negated.nameZh}！`,
+            casterId || playerId
+          );
+          if (glimpseOnNegate > 0 && casterId) {
+            this.openDeckView(state, casterId, glimpseOnNegate, 'GLIMPSE', srcLabel, 0);
+          }
+        }
+        return { ok: true };
+      }
+
+      if (slug === 'enfeebling-orb-opp') {
+        const movedCount = chosenIds.length;
+        for (const id of chosenIds) {
+          const hIdx = player.hand.findIndex((c) => c.instanceId === id);
+          if (hIdx >= 0) {
+            const [c] = player.hand.splice(hIdx, 1);
+            c.zone = 'memory';
+            player.memory.push(c);
+          }
+        }
+        this.addLog(
+          state,
+          `Enfeebling Orb: ${player.name} put ${movedCount} card(s) from hand into memory.`,
+          `Enfeebling Orb：${player.name} 選擇了 ${movedCount} 張手牌放入記憶區！`,
+          playerId
+        );
+        return { ok: true };
+      }
+
+      if (slug === 'return-to-the-archive') {
+        const chosenId = chosenIds[0];
+        if (chosenId) {
+          const fObj = player.field.find((c) => c.instanceId === chosenId && c.types.includes('REGALIA'));
+          if (fObj) {
+            this.moveUnitToZone(state, fObj.instanceId, 'graveyard');
+            if (player.championInstanceId) {
+              this.healUnit(state, player.championInstanceId, 2);
+            }
+            this.drawCards(state, playerId, 1);
+            this.addLog(
+              state,
+              `Return to the Archive: sacrificed ${fObj.name}, recovered 2, and drew 1 card!`,
+              `Return to the Archive：犧牲了 ${fObj.nameZh}，回復 2 點生命並抽 1 張牌！`,
+              playerId
+            );
+          }
+        } else {
+          this.addLog(
+            state,
+            'Return to the Archive: chose not to sacrifice a regalia.',
+            'Return to the Archive：選擇不犧牲王權。',
+            playerId
+          );
+        }
+        return { ok: true };
+      }
+
+      if (slug === 'sacrifice-powercell-draw') {
+        const chosenId = chosenIds[0];
+        if (chosenId) {
+          const fObj = player.field.find((c) => c.instanceId === chosenId);
+          if (fObj) {
+            this.moveUnitToZone(state, fObj.instanceId, 'graveyard');
+            this.drawCards(state, playerId, 1);
+            this.addLog(
+              state,
+              `${sourceName}: sacrificed Powercell and drew 1 card.`,
+              `${sourceName}：犧牲了 Powercell 並抽 1 張牌！`,
+              playerId
+            );
+          }
+        }
+        return { ok: true };
+      }
 
       if (slug === 'frostsworn-paladin') {
         const chosenId = chosenIds[0];
@@ -949,22 +1678,30 @@ export class GameEngine {
       }
 
       if (slug === 'fractal-of-refreshment') {
-        const movedNames: string[] = [];
+        const movedCards: CardInstance[] = [];
         for (const id of chosenIds) {
           const mIdx = player.memory.findIndex((c) => c.instanceId === id);
           if (mIdx >= 0) {
             const [c] = player.memory.splice(mIdx, 1);
             c.zone = 'mainDeck';
             player.mainDeck.push(c);
-            movedNames.push(c.nameZh || c.name);
+            movedCards.push(c);
           }
         }
-        if (movedNames.length > 0) {
-          this.drawIntoMemory(state, playerId, movedNames.length);
+        if (movedCards.length > 0) {
+          const movedNames = movedCards.map((c) => c.nameZh || c.name);
+          this.revealCardsToAll(
+            state,
+            playerId,
+            'Fractal of Refreshment',
+            movedCards,
+            `從記憶區展示並將 ${movedCards.length} 張水屬性牌放到牌庫底，並抽 ${movedCards.length} 張牌放入記憶區！`
+          );
+          this.drawIntoMemory(state, playerId, movedCards.length);
           this.addLog(
             state,
-            `Fractal of Refreshment put ${movedNames.length} water card(s) on bottom of deck and drew ${movedNames.length} into memory.`,
-            `Fractal of Refreshment 將 ${movedNames.length} 張水屬性牌（${movedNames.join('、')}）放到牌庫底，並抽了 ${movedNames.length} 張牌放入記憶區！`,
+            `Fractal of Refreshment revealed & put ${movedNames.length} water card(s) on bottom of deck and drew ${movedNames.length} into memory.`,
+            `Fractal of Refreshment 展示並將 ${movedNames.length} 張水屬性牌（${movedNames.join('、')}）放到牌庫底，並抽了 ${movedNames.length} 張牌放入記憶區！`,
             playerId
           );
         } else {
@@ -983,18 +1720,50 @@ export class GameEngine {
         const champ = player.field.find((c) => c.instanceId === player.championInstanceId);
         if (mIdx >= 0 && champ) {
           const spell = player.memory[mIdx];
-          const cost = calculateEffectiveCost(player, spell, 'PLAY_CARD');
+          const cost = calculateEffectiveCost(player, spell, 'PLAY_CARD', state);
           const have = champ.counters['glimmer'] ?? 0;
           if (have < cost) {
             return { ok: false, error: `glimmer 指示物不足（需要 ${cost}，目前 ${have}）！` };
+          }
+          // If the chosen spell requires a field target (e.g. Shimmering Refraction!), let player choose ANY legal target!
+          const req = getTargetRequirement(spell.effect, 'PLAY_CARD');
+          if (req.needsTarget) {
+            const validTargets = state.playerOrder.flatMap((pid) => {
+              const pl = state.players[pid];
+              return pl.field.filter((u) => {
+                if (hasEffectiveOmnishroud(u)) return false;
+                if (spell.subtypes.includes('SPELL') && hasEffectiveSpellshroud(state, pl, u)) return false;
+                if (req.allowedTypes && !req.allowedTypes.some((t) => u.types.includes(t))) return false;
+                if (req.allyOnly && !u.types.includes('ALLY')) return false;
+                if (req.championOnly && !u.types.includes('CHAMPION')) return false;
+                if (req.nonChampionOnly && u.types.includes('CHAMPION')) return false;
+                if (!req.allowedTypes && !req.allyOnly && !req.championOnly && !req.nonChampionOnly) {
+                  if (!u.types.includes('ALLY') && !u.types.includes('CHAMPION')) return false;
+                }
+                if (req.requiredSubtype && !u.subtypes.includes(req.requiredSubtype)) return false;
+                if (req.controllerFilter === 'SELF' && pid !== playerId) return false;
+                if (req.controllerFilter === 'OPPONENT' && pid === playerId) return false;
+                return true;
+              });
+            });
+            if (validTargets.length > 0) {
+              this.openCardSelect(
+                state,
+                playerId,
+                'diao-chan-memory-spell-target',
+                `${spell.nameZh || spell.name}：選擇效果目標（${req.labelZh}）`,
+                validTargets,
+                req.required ? 1 : 0,
+                1,
+                { spellInstanceId: spell.instanceId }
+              );
+              return { ok: true };
+            }
           }
           champ.counters['glimmer'] = have - cost;
           player.memory.splice(mIdx, 1);
           spell.activatedFromMemory = true;
           spell.zone = 'field';
-          const oppId = state.playerOrder.find((id) => id !== playerId);
-          const oppChampId = oppId ? state.players[oppId]?.championInstanceId : null;
-          const targetIds = oppChampId ? [oppChampId] : [];
           const stackItem: StackItem = {
             id: uuid(),
             sourceInstanceId: spell.instanceId,
@@ -1003,7 +1772,43 @@ export class GameEngine {
             nameZh: spell.nameZh,
             controllerId: playerId,
             kind: 'CARD',
-            targetIds,
+            targetIds: [],
+            description: `${player.name} activates ${spell.name} from Memory (Diao Chan)`,
+            descriptionZh: `${player.name} 透過貂蟬從記憶區施放 ${spell.nameZh}`,
+            cardSnapshot: spell,
+            payload: { card: spell, activatedFromMemory: true },
+          };
+          state.stack.push(stackItem);
+          state.consecutivePasses = 0;
+          this.addLog(state, stackItem.description, stackItem.descriptionZh, playerId);
+        }
+        return { ok: true };
+      }
+
+      if (slug === 'diao-chan-memory-spell-target') {
+        const spellId = typeof payload?.spellInstanceId === 'string' ? payload.spellInstanceId : '';
+        const mIdx = player.memory.findIndex((c) => c.instanceId === spellId);
+        const champ = player.field.find((c) => c.instanceId === player.championInstanceId);
+        if (mIdx >= 0 && champ) {
+          const spell = player.memory[mIdx];
+          const cost = calculateEffectiveCost(player, spell, 'PLAY_CARD', state);
+          const have = champ.counters['glimmer'] ?? 0;
+          if (have < cost) {
+            return { ok: false, error: `glimmer 指示物不足（需要 ${cost}，目前 ${have}）！` };
+          }
+          champ.counters['glimmer'] = have - cost;
+          player.memory.splice(mIdx, 1);
+          spell.activatedFromMemory = true;
+          spell.zone = 'field';
+          const stackItem: StackItem = {
+            id: uuid(),
+            sourceInstanceId: spell.instanceId,
+            slug: spell.slug,
+            name: spell.name,
+            nameZh: spell.nameZh,
+            controllerId: playerId,
+            kind: 'CARD',
+            targetIds: chosenIds[0] ? [chosenIds[0]] : [],
             description: `${player.name} activates ${spell.name} from Memory (Diao Chan)`,
             descriptionZh: `${player.name} 透過貂蟬從記憶區施放 ${spell.nameZh}`,
             cardSnapshot: spell,
@@ -1192,6 +1997,10 @@ export class GameEngine {
     const [nextChamp] = player.materialDeck.splice(nextIdx, 1);
     nextChamp.damage = currentChamp.damage;
     nextChamp.lineage = [...currentChamp.lineage, nextChamp.name];
+    nextChamp.lineageCards = [
+      ...(currentChamp.lineageCards ?? [{ ...currentChamp, lineageCards: undefined }]),
+      { ...nextChamp, lineageCards: undefined },
+    ];
     nextChamp.lineageElements = Array.from(new Set([...(currentChamp.lineageElements ?? currentChamp.elements), ...nextChamp.elements]));
     nextChamp.counters = { ...currentChamp.counters };
     nextChamp.zone = 'field';
@@ -1220,14 +2029,48 @@ export class GameEngine {
       payload: { card: nextChamp },
     };
     resolveAutomaticEffect(this.makeEffectContext(state, nextChamp, syntheticItem, playerId));
-    this.triggerAngelicChannelingReturn(state, playerId, nextChamp);
+    this.triggerOnChampionLevelUp(state, playerId, nextChamp);
     this.checkStateBasedActions(state);
     return true;
   }
 
-  static dealDamage(state: GameState, targetInstanceId: string, amount: number, sourceName: string): void {
+  static dealDamage(
+    state: GameState,
+    targetInstanceId: string,
+    amount: number,
+    sourceName: string,
+    isCombatDamage = false
+  ): void {
     const found = this.findCardAnywhere(state, targetInstanceId);
     if (!found || found.zone !== 'field') return;
+    // Crimson Prescience: prevent damage from named source to champion
+    if (found.card.types.includes('CHAMPION') && state.preventDamageByName?.length) {
+      const blocked = state.preventDamageByName.some(
+        (p) =>
+          p.playerId === found.player.id &&
+          p.cardName.toLowerCase() === sourceName.toLowerCase()
+      );
+      if (blocked) {
+        this.addLog(
+          state,
+          `Crimson Prescience prevented ${amount} damage from ${sourceName}!`,
+          `Crimson Prescience 防止了來自「${sourceName}」的 ${amount} 點傷害！`,
+          found.player.id
+        );
+        return;
+      }
+    }
+    // Official Bulwark ruling: If combat damage would be dealt to a unit with bulwark counters, remove 1 and prevent that damage
+    if (isCombatDamage && amount > 0 && (found.card.counters['bulwark'] ?? 0) > 0) {
+      found.card.counters['bulwark'] -= 1;
+      this.addLog(
+        state,
+        `${found.card.name} removed a bulwark counter to prevent ${amount} combat damage!`,
+        `${found.card.nameZh} 移除 1 個壁壘（Bulwark）指示物，防止了 ${amount} 點戰鬥傷害！`,
+        found.player.id
+      );
+      return;
+    }
     let finalDmg = amount;
     if (found.card.preventDamage > 0) {
       const absorbed = Math.min(found.card.preventDamage, finalDmg);
@@ -1284,6 +2127,17 @@ export class GameEngine {
 
       for (const card of player.field) {
         if (hasKeyword(card, 'Immortality')) continue; // Immortality: cannot die from <= 0 life or go to graveyard
+        // Official Weapon Durability SBA: Weapon with 0 durability is destroyed
+        if (
+          card.types.includes('WEAPON') &&
+          card.durability !== null &&
+          card.durability > 0 &&
+          card.counters['durability'] !== undefined &&
+          card.counters['durability'] <= 0
+        ) {
+          deadAllies.push(card);
+          continue;
+        }
         const totalLife = (card.life ?? 0) + card.lifeMod;
         if (card.types.includes('CHAMPION')) {
           if (totalLife > 0 && card.damage >= totalLife) {
@@ -1429,17 +2283,23 @@ export class GameEngine {
     }
 
     // Validate floating memory graveyard cards
+    const censerActive = state.playerOrder.some((pid) =>
+      state.players[pid].field.some((f) => f.slug === 'censer-of-restful-peace')
+    );
     for (const id of floatingGraveyardIds) {
+      if (censerActive) {
+        return { ok: false, error: '場上有「Censer of Restful Peace」，墓地所有卡牌失去全部異能，無法使用 Floating Memory！' };
+      }
       const card = player.graveyard.find((c) => c.instanceId === id);
       if (!card || !hasKeyword(card, 'Floating Memory')) {
         return { ok: false, error: 'Selected graveyard card does not have Floating Memory.' };
       }
     }
 
-    // Validate Reservable field objects
+    // Validate Reservable field objects (using official hasEffectiveReservable)
     for (const id of reservableIds) {
       const obj = player.field.find((c) => c.instanceId === id);
-      if (!obj || obj.rested || !hasKeyword(obj, 'Reservable')) {
+      if (!obj || obj.rested || !hasEffectiveReservable(player, obj)) {
         return { ok: false, error: '選擇的場上物件必須處於甦醒狀態且擁有「Reservable」！' };
       }
     }
@@ -1455,6 +2315,24 @@ export class GameEngine {
           `${player.name} 橫置了 ${obj.nameZh}（Reservable）支付 1 點儲備費用。`,
           playerId
         );
+        // Fractal of Duplication: "Whenever CARDNAME becomes rested, summon a token copy of it rested."
+        if (obj.slug === 'fractal-of-duplication') {
+          const dup: CardInstance = {
+            ...obj,
+            instanceId: uuid(),
+            types: ['TOKEN', ...obj.types.filter((t) => t !== 'TOKEN')],
+            rested: true,
+            counters: {},
+          };
+          player.field.push(dup);
+          this.addLog(
+            state,
+            'Fractal of Duplication became rested -> summoned a rested token copy!',
+            'Fractal of Duplication 橫置觸發：召喚了 1 個橫置的複製品衍生物！',
+            playerId
+          );
+          this.triggerOnObjectEntered(state, playerId, dup);
+        }
       }
     }
 
@@ -1495,7 +2373,13 @@ export class GameEngine {
     const player = state.players[playerId];
     if (!player) return { ok: false, error: 'Player not found' };
 
+    const censerActive = state.playerOrder.some((pid) =>
+      state.players[pid].field.some((f) => f.slug === 'censer-of-restful-peace')
+    );
     for (const id of floatingGraveyardIds) {
+      if (censerActive) {
+        return { ok: false, error: '場上有「Censer of Restful Peace」，墓地所有卡牌失去全部異能，無法使用 Floating Memory！' };
+      }
       const card = player.graveyard.find((c) => c.instanceId === id);
       if (!card || !hasKeyword(card, 'Floating Memory')) {
         return { ok: false, error: 'Selected graveyard card does not have Floating Memory.' };
@@ -1617,18 +2501,27 @@ export class GameEngine {
       }
     }
 
-    const reserveCost = calculateEffectiveCost(player, card, 'PLAY_CARD');
+    const reserveCost = calculateEffectiveCost(player, card, 'PLAY_CARD', state);
     if (handCostIds.includes(cardInstanceId)) {
       return { ok: false, error: 'Cannot use the card being played to pay its own cost.' };
     }
 
-    // Target validation (e.g. Byakko's Command requires Beast ally, Displace requires Ally)
+    // Target validation (supports allowedTypes for Fracturize / Crystalline Mirror, subtypes for Byakko's Command, etc.)
     const targetReq = getTargetRequirement(card.effect, 'PLAY_CARD');
+    const isSpellCard = card.subtypes.includes('SPELL');
     if (targetReq.needsTarget) {
       const allFieldUnits = state.playerOrder.flatMap((pid) =>
         state.players[pid].field.map((u) => ({ u, pid }))
       );
       const isValidTarget = (u: CardInstance, pid: string) => {
+        if (hasEffectiveOmnishroud(u)) return false;
+        if (isSpellCard && hasEffectiveSpellshroud(state, state.players[pid], u)) return false;
+        if (targetReq.allowedTypes && !targetReq.allowedTypes.some((t) => u.types.includes(t))) return false;
+        if (targetReq.maxMemoryCost !== undefined || targetReq.maxReserveCost !== undefined) {
+          const okMem = targetReq.maxMemoryCost !== undefined && u.costMemory !== null && u.costMemory <= targetReq.maxMemoryCost;
+          const okRes = targetReq.maxReserveCost !== undefined && u.costReserve !== null && u.costReserve <= targetReq.maxReserveCost;
+          if (!okMem && !okRes) return false;
+        }
         if (targetReq.allyOnly && !u.types.includes('ALLY')) return false;
         if (targetReq.championOnly && !u.types.includes('CHAMPION')) return false;
         if (targetReq.nonChampionOnly && u.types.includes('CHAMPION')) return false;
@@ -1639,7 +2532,16 @@ export class GameEngine {
       };
       if (targetIds.length > 0) {
         const tf = this.findCardAnywhere(state, targetIds[0]);
-        if (!tf || tf.zone !== 'field' || !isValidTarget(tf.card, tf.player.id)) {
+        if (!tf || tf.zone !== 'field') {
+          return { ok: false, error: `選擇的目標不在場上！` };
+        }
+        if (hasEffectiveOmnishroud(tf.card)) {
+          return { ok: false, error: `${tf.card.nameZh} 擁有「萬象護罩 (Omnishroud)」，無法成為任何效果的目標！` };
+        }
+        if (isSpellCard && hasEffectiveSpellshroud(state, tf.player, tf.card)) {
+          return { ok: false, error: `${tf.card.nameZh} 擁有「法術護罩 (Spellshroud)」，無法成為法術（Spell）的目標！` };
+        }
+        if (!isValidTarget(tf.card, tf.player.id)) {
           return { ok: false, error: `選擇的目標不符合條件（需要：${targetReq.labelZh}）！` };
         }
       } else if (targetReq.required && allFieldUnits.some(({ u, pid }) => isValidTarget(u, pid))) {
@@ -1647,18 +2549,23 @@ export class GameEngine {
       }
     }
 
-    // Official Omnishroud / Spellshroud / Stealth targeting check
+    // Void's Cloak check: "You have spellshroud" (player cannot be targeted by Spells)
+    if (isSpellCard && /\btarget opponent\b/i.test(card.effect ?? '')) {
+      const oppId = state.playerOrder.find((id) => id !== playerId);
+      if (oppId && state.players[oppId]?.field.some((f) => f.slug === 'voids-cloak')) {
+        return { ok: false, error: '對手場上有「Void\'s Cloak」，對手玩家擁有法術護罩（Spellshroud），無法成為法術目標！' };
+      }
+    }
+
+    // Official Omnishroud / Spellshroud check for any explicit targetIds (NOTE: Stealth ONLY blocks Attacks, NEVER Spells/Abilities!)
     for (const tid of targetIds) {
       const targetFound = this.findCardAnywhere(state, tid);
-      if (targetFound && targetFound.player.id !== playerId) {
-        if (hasKeyword(targetFound.card, 'Omnishroud')) {
-          return { ok: false, error: `${targetFound.card.nameZh} 擁有「Omnishroud」，無法成為任何效果的目標！` };
+      if (targetFound) {
+        if (hasEffectiveOmnishroud(targetFound.card)) {
+          return { ok: false, error: `${targetFound.card.nameZh} 擁有「萬象護罩 (Omnishroud)」，無法成為任何效果的目標！` };
         }
-        if (hasKeyword(targetFound.card, 'Spellshroud')) {
-          return { ok: false, error: `${targetFound.card.nameZh} 擁有「法術護罩 (Spellshroud)」，無法成為對手效果目標！` };
-        }
-        if (hasKeyword(targetFound.card, 'Stealth') && !hasKeyword(card, 'True Sight')) {
-          return { ok: false, error: `${targetFound.card.nameZh} 擁有「潛行 (Stealth)」，需要「真視 (True Sight)」才能指定！` };
+        if (isSpellCard && hasEffectiveSpellshroud(state, targetFound.player, targetFound.card)) {
+          return { ok: false, error: `${targetFound.card.nameZh} 擁有「法術護罩 (Spellshroud)」，無法成為法術（Spell）的目標！` };
         }
       }
     }
@@ -1775,7 +2682,7 @@ export class GameEngine {
       }
     }
 
-    const memoryCost = calculateEffectiveCost(player, card, 'MATERIALIZE');
+    const memoryCost = calculateEffectiveCost(player, card, 'MATERIALIZE', state);
     const payRes = this.payMemoryCost(state, playerId, memoryCost, floatingGraveyardIds);
     if (!payRes.ok) return payRes;
 
@@ -1833,7 +2740,8 @@ export class GameEngine {
     state: GameState,
     playerId: string,
     attackerInstanceId: string,
-    targetInstanceId: string
+    targetInstanceId: string,
+    weaponInstanceId?: string
   ): { ok: boolean; error?: string } {
     if (state.winnerId) return { ok: false, error: 'Game is already finished.' };
     if (state.turnNumber === 1) {
@@ -1848,6 +2756,22 @@ export class GameEngine {
     if (!attacker || attacker.rested) {
       return { ok: false, error: '攻擊者必須在場上且處於甦醒狀態。' };
     }
+    // Validate optional wielded weapon (Champions only!)
+    let weapon: CardInstance | undefined;
+    if (weaponInstanceId) {
+      if (!attacker.types.includes('CHAMPION')) {
+        return { ok: false, error: '只有英雄（Champion）可以在攻擊時揮舞武器！' };
+      }
+      weapon = player.field.find(
+        (c) => c.instanceId === weaponInstanceId && c.types.includes('WEAPON')
+      );
+      if (!weapon) {
+        return { ok: false, error: '選擇的武器不在你的場上！' };
+      }
+      if (weapon.durability !== null && weapon.durability > 0 && (weapon.counters['durability'] ?? weapon.durability) <= 0) {
+        return { ok: false, error: '此武器耐久度已歸零，無法使用！' };
+      }
+    }
     // Official Pride N ruling: Ally won't obey unless Champion level >= N (unless Beast + Byakko)
     const prideCheck = this.checkPrideObeys(player, attacker);
     if (!prideCheck.ok) return prideCheck;
@@ -1858,6 +2782,11 @@ export class GameEngine {
     const target = opponent.field.find((c) => c.instanceId === targetInstanceId);
     if (!target) return { ok: false, error: 'Invalid attack target.' };
 
+    // Official Omnishroud check: cannot be targeted by attacks
+    if (hasEffectiveOmnishroud(target)) {
+      return { ok: false, error: `${target.nameZh} 擁有「萬象護罩 (Omnishroud)」，無法成為攻擊目標！` };
+    }
+
     // Official GA Rule: Only Champions, Allies, or Domains with life can be attacked (Weapons/Items/Regalia cannot be attacked!)
     const isAttackable =
       target.types.includes('CHAMPION') ||
@@ -1867,8 +2796,9 @@ export class GameEngine {
       return { ok: false, error: `${target.nameZh}（${target.types.join('/')}）不是可被攻擊的單位！` };
     }
 
-    // Stealth check: cannot attack a unit with Stealth unless attacker has True Sight
-    if (hasKeyword(target, 'Stealth') && !hasKeyword(attacker, 'True Sight')) {
+    // Stealth check: cannot attack a unit with Stealth unless attacker (or wielded weapon) has True Sight
+    const hasTS = hasKeyword(attacker, 'True Sight') || (weapon ? hasKeyword(weapon, 'True Sight') : false);
+    if (hasKeyword(target, 'Stealth') && !hasTS) {
       return { ok: false, error: `${target.nameZh} 擁有「潛行 (Stealth)」，沒有真視無法攻擊！` };
     }
 
@@ -1879,19 +2809,22 @@ export class GameEngine {
     if (
       tauntUnits.length > 0 &&
       !hasKeyword(attacker, 'Taunt') &&
-      !hasKeyword(attacker, 'True Sight') &&
-      !hasKeyword(attacker, 'Unblockable')
+      !hasTS &&
+      !hasKeyword(attacker, 'Unblockable') &&
+      !(weapon && hasKeyword(weapon, 'Unblockable'))
     ) {
       if (!tauntUnits.some((u) => u.instanceId === targetInstanceId)) {
         return { ok: false, error: '對手場上有清醒的「嘲諷 (Taunt)」單位，必須優先攻擊嘲諷單位！' };
       }
     }
 
+    // Official GA Rule: Attacking rests the attacking unit (Champion or Ally)
     attacker.rested = true;
     state.phase = 'COMBAT_DEFEND';
     state.combat = {
       attackerInstanceId,
       targetInstanceId,
+      weaponInstanceId: weapon?.instanceId,
       resolved: false,
     };
     state.priorityPlayerId = opponentId;
@@ -1899,12 +2832,12 @@ export class GameEngine {
 
     this.addLog(
       state,
-      `${attacker.name} attacks ${target.name}!`,
-      `${attacker.nameZh} 向 ${target.nameZh} 發起攻擊！`,
+      `${attacker.name}${weapon ? ` wielding ${weapon.name}` : ''} attacks ${target.name}!`,
+      `${attacker.nameZh}${weapon ? ` 揮舞「${weapon.nameZh}」` : ''} 向 ${target.nameZh} 發起攻擊！`,
       playerId
     );
 
-    // Official On Attack trigger
+    // Official On Attack trigger (attacker + wielded weapon)
     if (attacker.slug === 'seiryuu-azure-dragon') {
       const champ = player.field.find((c) => c.instanceId === player.championInstanceId);
       if (champ && /Guo Jia/i.test(champ.name)) {
@@ -1925,6 +2858,12 @@ export class GameEngine {
     const attackMatch = (attacker.effect ?? '').match(/On Attack:\s*([^\n]+)/i);
     if (attackMatch) {
       this.resolveTriggerClause(state, attacker, playerId, attackMatch[1], 'On Attack');
+    }
+    if (weapon) {
+      const wAtkMatch = (weapon.effect ?? '').match(/On Attack:\s*([^\n]+)/i);
+      if (wAtkMatch) {
+        this.resolveTriggerClause(state, weapon, playerId, wAtkMatch[1], 'On Attack');
+      }
     }
     return { ok: true };
   }
@@ -1952,14 +2891,56 @@ export class GameEngine {
     const card = player.field[idx];
     const prideCheck = this.checkPrideObeys(player, card);
     if (!prideCheck.ok) return prideCheck;
+    const ability = getActivatedAbility(card, player, state);
+    if (!ability) return { ok: false, error: '此卡沒有可自動發動的主動能力。' };
+
+    const isAsSpell = /\bAs a Spell\b/i.test(ability.effectClause);
     for (const tid of targetIds) {
       const tf = this.findCardAnywhere(state, tid);
-      if (tf && tf.player.id !== playerId && hasKeyword(tf.card, 'Omnishroud')) {
-        return { ok: false, error: `${tf.card.nameZh} 擁有「Omnishroud」，無法成為任何效果的目標！` };
+      if (tf) {
+        if (hasEffectiveOmnishroud(tf.card)) {
+          return { ok: false, error: `${tf.card.nameZh} 擁有「萬象護罩 (Omnishroud)」，無法成為任何效果的目標！` };
+        }
+        if (isAsSpell && hasEffectiveSpellshroud(state, tf.player, tf.card)) {
+          return { ok: false, error: `${tf.card.nameZh} 擁有「法術護罩 (Spellshroud)」，無法成為視為法術（As a Spell）之異能的目標！` };
+        }
       }
     }
-    const ability = getActivatedAbility(card, player);
-    if (!ability) return { ok: false, error: '此卡沒有可自動發動的主動能力。' };
+
+    // Handle Lineage Release (e.g. Guo Jia, Blessed Scion inside Lv.3 Guo Jia, Heaven's Favored inner lineage)
+    if (ability.costType === 'LINEAGE_RELEASE' && ability.lineageReleaseCard) {
+      const innerCard = ability.lineageReleaseCard;
+      const lrIdx = (card.lineageCards ?? []).findIndex(
+        (lc) => lc.instanceId === innerCard.instanceId
+      );
+      if (lrIdx < 0 || lrIdx >= (card.lineageCards?.length ?? 1) - 1) {
+        return { ok: false, error: '該卡目前不在英雄的內層血脈（Inner Lineage）中，無法使用血脈解放！' };
+      }
+      const [banishedInner] = card.lineageCards!.splice(lrIdx, 1);
+      const nameIdx = card.lineage.indexOf(banishedInner.name);
+      if (nameIdx >= 0) card.lineage.splice(nameIdx, 1);
+      banishedInner.zone = 'banishment';
+      player.banishment.push(banishedInner);
+
+      const stackItem: StackItem = {
+        id: uuid(),
+        sourceInstanceId: banishedInner.instanceId,
+        slug: banishedInner.slug,
+        name: `${banishedInner.name} (Lineage Release)`,
+        nameZh: `${banishedInner.nameZh}（血脈解放）`,
+        controllerId: playerId,
+        kind: 'ABILITY',
+        targetIds,
+        description: `${player.name} activates Lineage Release (banished ${banishedInner.name} from inner lineage)`,
+        descriptionZh: `${player.name} 發動「血脈解放 (Lineage Release)」，從內層血脈放逐 ${banishedInner.nameZh}！`,
+        cardSnapshot: banishedInner,
+        payload: { effectClause: ability.effectClause },
+      };
+      state.stack.push(stackItem);
+      state.consecutivePasses = 0;
+      this.addLog(state, stackItem.description, stackItem.descriptionZh, playerId);
+      return { ok: true };
+    }
 
     if (ability.effectClause === 'DIAO_CHAN_MEMORY_SPELL') {
       if (state.activePlayerId === playerId) {
@@ -1973,7 +2954,7 @@ export class GameEngine {
         (c) =>
           (c.speed || c.subtypes.includes('REACTION')) &&
           c.subtypes.includes('SPELL') &&
-          calculateEffectiveCost(player, c, 'PLAY_CARD') <= glimmerHave
+          calculateEffectiveCost(player, c, 'PLAY_CARD', state) <= glimmerHave
       );
       if (reactionSpells.length === 0) {
         return {
@@ -2001,7 +2982,15 @@ export class GameEngine {
         state.players[pid].field.map((u) => ({ u, pid }))
       );
       const isValidAbTarget = (u: CardInstance, pid: string) => {
+        if (hasEffectiveOmnishroud(u)) return false;
+        if (isAsSpell && hasEffectiveSpellshroud(state, state.players[pid], u)) return false;
         if (/another target/i.test(ability.effectClause) && u.instanceId === card.instanceId) return false;
+        if (abTargetReq.allowedTypes && !abTargetReq.allowedTypes.some((t) => u.types.includes(t))) return false;
+        if (abTargetReq.maxMemoryCost !== undefined || abTargetReq.maxReserveCost !== undefined) {
+          const okMem = abTargetReq.maxMemoryCost !== undefined && u.costMemory !== null && u.costMemory <= abTargetReq.maxMemoryCost;
+          const okRes = abTargetReq.maxReserveCost !== undefined && u.costReserve !== null && u.costReserve <= abTargetReq.maxReserveCost;
+          if (!okMem && !okRes) return false;
+        }
         if (abTargetReq.allyOnly && !u.types.includes('ALLY')) return false;
         if (abTargetReq.championOnly && !u.types.includes('CHAMPION')) return false;
         if (abTargetReq.nonChampionOnly && u.types.includes('CHAMPION')) return false;
@@ -2048,6 +3037,9 @@ export class GameEngine {
         card.zone = 'banishment';
         player.banishment.push(card);
       }
+    }
+    if (ability.requiresSacrifice) {
+      this.moveUnitToZone(state, cardInstanceId, 'graveyard');
     }
     card.abilityActivationCount = (card.abilityActivationCount ?? 0) + 1;
 
@@ -2109,7 +3101,7 @@ export class GameEngine {
       return { ok: false, error: 'Not your priority.' };
     }
     const curPlayer = state.players[playerId];
-    if (curPlayer?.pendingChoice || curPlayer?.pendingDeckView) {
+    if (curPlayer?.pendingChoice || curPlayer?.pendingDeckView || curPlayer?.pendingNameCard) {
       return { ok: false, error: '請先完成目前的選擇視窗，再繼續讓過！' };
     }
 
@@ -2149,22 +3141,30 @@ export class GameEngine {
       if (hasKeyword(card, 'Bulwark')) {
         card.counters['bulwark'] = (card.counters['bulwark'] ?? 0) + 1;
       }
+      if (card.types.includes('WEAPON') && card.durability !== null && card.durability > 0) {
+        card.counters['durability'] = card.durability;
+      }
       if (card.types.includes('CHAMPION')) {
         const oldChampIdx = controller.field.findIndex(
           (c) => c.instanceId === controller.championInstanceId
         );
         if (oldChampIdx >= 0) {
           const oldChamp = controller.field[oldChampIdx];
-          // Inherit damage, counters, lineage & lineageElements onto new Champion level
+          // Inherit damage, counters, lineage, lineageCards & lineageElements onto new Champion level
           card.damage = oldChamp.damage;
           card.counters = { ...oldChamp.counters };
           card.lineage = [...oldChamp.lineage, card.name];
+          card.lineageCards = [
+            ...(oldChamp.lineageCards ?? [{ ...oldChamp, lineageCards: undefined }]),
+            { ...card, lineageCards: undefined },
+          ];
           card.lineageElements = Array.from(
             new Set([...(oldChamp.lineageElements ?? oldChamp.elements), ...card.elements])
           );
           controller.field.splice(oldChampIdx, 1, card);
         } else {
           card.lineage = [card.name];
+          card.lineageCards = [{ ...card, lineageCards: undefined }];
           card.lineageElements = [...card.elements];
           controller.field.push(card);
         }
@@ -2176,8 +3176,9 @@ export class GameEngine {
       }
 
       resolveAutomaticEffect(this.makeEffectContext(state, card, item, item.controllerId));
+      this.triggerOnObjectEntered(state, item.controllerId, card);
       if (card.types.includes('CHAMPION')) {
-        this.triggerAngelicChannelingReturn(state, item.controllerId, card);
+        this.triggerOnChampionLevelUp(state, item.controllerId, card);
       }
       this.checkStateBasedActions(state);
       return;
@@ -2204,6 +3205,9 @@ export class GameEngine {
       if (staysOnField) {
         if (hasKeyword(card, 'Hindered')) card.rested = true;
         if (hasKeyword(card, 'Bulwark')) card.counters['bulwark'] = (card.counters['bulwark'] ?? 0) + 1;
+        if (card.types.includes('WEAPON') && card.durability !== null && card.durability > 0) {
+          card.counters['durability'] = card.durability;
+        }
         card.zone = 'field';
         controller.field.push(card);
       } else {
@@ -2211,7 +3215,40 @@ export class GameEngine {
         controller.graveyard.push(card);
       }
 
-      resolveAutomaticEffect(this.makeEffectContext(state, card, item, item.controllerId));
+      // Check Stifling Gyre: if an ally with chosenCardName enters and has On Enter, prompt controller to pay (4) or negate On Enter!
+      const gyreBlocking =
+        staysOnField &&
+        card.types.includes('ALLY') &&
+        /\bOn Enter\b/i.test(card.effect ?? '') &&
+        state.playerOrder.some((pid) =>
+          state.players[pid].field.some(
+            (f) =>
+              f.slug === 'stifling-gyre' &&
+              f.chosenCardName &&
+              f.chosenCardName.toLowerCase() === card.name.toLowerCase()
+          )
+        );
+      if (gyreBlocking) {
+        const canPay = controller.hand.length >= 4;
+        this.openChoice(
+          state,
+          item.controllerId,
+          'stifling-gyre-trigger',
+          'Stifling Gyre（反擊進場觸發）',
+          `場上的 Stifling Gyre 宣告了「${card.name}」！\n除非你支付 (4)，否則 ${card.nameZh} 的進場效果將被反擊！`,
+          [
+            ...(canPay ? [{ id: 'pay', label: '支付 (4)（保留進場效果）' }] : []),
+            { id: 'negate', label: '不支付 (4)（進場效果無效）' },
+          ],
+          { allyInstanceId: card.instanceId, targetIds: item.targetIds }
+        );
+      } else {
+        resolveAutomaticEffect(this.makeEffectContext(state, card, item, item.controllerId));
+      }
+
+      if (staysOnField) {
+        this.triggerOnObjectEntered(state, item.controllerId, card);
+      }
       // Official Empower ruling: consumed after the next Spell card resolves
       if (card.subtypes.includes('SPELL')) {
         const champ = controller.field.find((c) => c.instanceId === controller.championInstanceId);
@@ -2234,19 +3271,6 @@ export class GameEngine {
         }
         this.addLog(state, `${active.name}: Wake Up Phase.`, `${active.name}：甦醒階段（所有單位甦醒）。`, active.id);
         state.phase = 'MATERIALIZE';
-        if (active.field.some((c) => c.slug === 'fractal-of-rain' && c.imbued)) {
-          this.openChoice(
-            state,
-            active.id,
-            'fractal-of-rain-recollection',
-            'Fractal of Rain（Imbued）',
-            '【回憶階段開始】Fractal of Rain 已灌注！請選擇要磨 1 張牌的玩家：',
-            [
-              { id: 'opp', label: '對手（牌庫頂 1 張送入墓地）' },
-              { id: 'self', label: '自己（牌庫頂 1 張送入墓地）' },
-            ]
-          );
-        }
         state.priorityPlayerId = active.id;
         break;
       }
@@ -2258,7 +3282,7 @@ export class GameEngine {
           `${active.name}：回憶階段開始（雙方可先回應，雙方讓過結束回憶階段時才將記憶區移回手牌）。`,
           active.id
         );
-        // Check beginning of recollection phase triggers (e.g. Optical Control, Incandescent Reliquary)
+        // Check beginning of recollection phase triggers (e.g. Optical Control, Incandescent Reliquary, Fractal of Rain)
         const optIdx = active.field.findIndex((c) => c.slug === 'optical-control');
         if (optIdx >= 0) {
           const [opt] = active.field.splice(optIdx, 1);
@@ -2321,54 +3345,42 @@ export class GameEngine {
         state.phase = 'DRAW';
         this.drawCards(state, active.id, 1);
         this.addLog(state, `${active.name}: Draw Phase (drew 1 card).`, `${active.name}：抽牌階段（抽 1 張牌）。`, active.id);
-        if (active.field.some((c) => c.slug === 'fractal-of-rain' && c.imbued)) {
-          this.openChoice(
-            state,
-            active.id,
-            'fractal-of-rain-recollection',
-            'Fractal of Rain（Imbued）',
-            '【回憶階段開始】Fractal of Rain 已灌注！請選擇要磨 1 張牌的玩家：',
-            [
-              { id: 'opp', label: '對手（牌庫頂 1 張送入墓地）' },
-              { id: 'self', label: '自己（牌庫頂 1 張送入墓地）' },
-            ]
-          );
-        }
         state.priorityPlayerId = active.id;
         break;
       }
       case 'DRAW': {
         state.phase = 'MAIN';
-        if (active.field.some((c) => c.slug === 'fractal-of-rain' && c.imbued)) {
-          this.openChoice(
-            state,
-            active.id,
-            'fractal-of-rain-recollection',
-            'Fractal of Rain（Imbued）',
-            '【回憶階段開始】Fractal of Rain 已灌注！請選擇要磨 1 張牌的玩家：',
-            [
-              { id: 'opp', label: '對手（牌庫頂 1 張送入墓地）' },
-              { id: 'self', label: '自己（牌庫頂 1 張送入墓地）' },
-            ]
-          );
-        }
         state.priorityPlayerId = active.id;
         break;
       }
       case 'COMBAT_DEFEND': {
-        // Resolve Combat Damage
+        // Resolve Combat Damage (including Champion's wielded Weapon power & durability!)
         if (state.combat) {
           const attacker = this.findCardAnywhere(state, state.combat.attackerInstanceId)?.card;
+          const weapon = state.combat.weaponInstanceId
+            ? this.findCardAnywhere(state, state.combat.weaponInstanceId)?.card
+            : undefined;
           const defenderId = state.combat.interceptorInstanceId ?? state.combat.targetInstanceId;
           const defender = this.findCardAnywhere(state, defenderId)?.card;
           if (attacker && defender) {
-            const atkPower = Math.max(0, (attacker.power ?? 0) + attacker.powerMod);
+            const weaponPower =
+              weapon && weapon.zone === 'field'
+                ? Math.max(0, (weapon.power ?? 0) + weapon.powerMod + (weapon.counters['buff'] ?? 0))
+                : 0;
+            const atkPower = Math.max(0, (attacker.power ?? 0) + attacker.powerMod) + weaponPower;
             const defPower = Math.max(0, (defender.power ?? 0) + defender.powerMod);
+            const atkSourceName = weapon ? `${attacker.name} (${weapon.name})` : attacker.name;
             if (atkPower > 0) {
-              this.dealDamage(state, defender.instanceId, atkPower, attacker.name);
+              this.dealDamage(state, defender.instanceId, atkPower, atkSourceName, true);
               const hitMatch = (attacker.effect ?? '').match(/On Hit:\s*([^\n]+)/i);
               if (hitMatch) {
                 this.resolveTriggerClause(state, attacker, attacker.controllerId, hitMatch[1], 'On Hit');
+              }
+              if (weapon) {
+                const wHitMatch = (weapon.effect ?? '').match(/On Hit:\s*([^\n]+)/i);
+                if (wHitMatch) {
+                  this.resolveTriggerClause(state, weapon, weapon.controllerId, wHitMatch[1], 'On Hit');
+                }
               }
               if (defender.zone === 'graveyard') {
                 const killMatch = (attacker.effect ?? '').match(/On Kill:\s*([^\n]+)/i);
@@ -2376,6 +3388,18 @@ export class GameEngine {
                   this.resolveTriggerClause(state, attacker, attacker.controllerId, killMatch[1], 'On Kill');
                 }
               }
+            }
+            // Official Weapon Durability Rule: remove 1 durability counter during Combat Damage step (even if damage is 0/prevented!)
+            if (weapon && weapon.zone === 'field' && weapon.durability !== null && weapon.durability > 0) {
+              const curDur = weapon.counters['durability'] ?? weapon.durability;
+              weapon.counters['durability'] = Math.max(0, curDur - 1);
+              this.addLog(
+                state,
+                `${weapon.name} lost 1 durability (${weapon.counters['durability']} remaining).`,
+                `${weapon.nameZh} 消耗 1 點耐久度（剩餘 ${weapon.counters['durability']}）！`,
+                weapon.controllerId
+              );
+              this.checkStateBasedActions(state);
             }
             // Counter-damage only if defender is an Ally and awake (or has Steadfast)
             if (
@@ -2386,31 +3410,19 @@ export class GameEngine {
             ) {
               const retortMatch = (defender.effect ?? '').match(/\bRetort (\d+)\b/i);
               const retortBonus = retortMatch ? parseInt(retortMatch[1], 10) : 0;
-              this.dealDamage(state, attacker.instanceId, defPower + retortBonus, defender.name);
+              this.dealDamage(state, attacker.instanceId, defPower + retortBonus, defender.name, true);
             }
           }
         }
         state.combat = null;
         state.phase = 'MAIN';
-        if (active.field.some((c) => c.slug === 'fractal-of-rain' && c.imbued)) {
-          this.openChoice(
-            state,
-            active.id,
-            'fractal-of-rain-recollection',
-            'Fractal of Rain（Imbued）',
-            '【回憶階段開始】Fractal of Rain 已灌注！請選擇要磨 1 張牌的玩家：',
-            [
-              { id: 'opp', label: '對手（牌庫頂 1 張送入墓地）' },
-              { id: 'self', label: '自己（牌庫頂 1 張送入墓地）' },
-            ]
-          );
-        }
         state.priorityPlayerId = active.id;
         break;
       }
       case 'MAIN': {
         state.phase = 'END';
         // Official Clean-up: Temporary damage marked on Allies is removed, and EOT modifiers expire
+        state.preventDamageByName = [];
         for (const pid of state.playerOrder) {
           for (const c of state.players[pid].field) {
             c.powerMod = 0;
@@ -2493,26 +3505,11 @@ export class GameEngine {
             this.addLog(state, `${c.name} woke up due to Vigor.`, `${c.nameZh} 因「活力 (Vigor)」於結束階段甦醒。`, active.id);
           }
         }
-        // Note: In Grand Archive, Ephemeral objects do NOT sacrifice themselves at End Phase;
-        // Ephemeral means "If this object would leave the field, banish it instead."
-        if (active.field.some((c) => c.slug === 'fractal-of-rain' && c.imbued)) {
-          this.openChoice(
-            state,
-            active.id,
-            'fractal-of-rain-recollection',
-            'Fractal of Rain（Imbued）',
-            '【回憶階段開始】Fractal of Rain 已灌注！請選擇要磨 1 張牌的玩家：',
-            [
-              { id: 'opp', label: '對手（牌庫頂 1 張送入墓地）' },
-              { id: 'self', label: '自己（牌庫頂 1 張送入墓地）' },
-            ]
-          );
-        }
         state.priorityPlayerId = active.id;
         break;
       }
       case 'END': {
-        // Switch turn & clear end-of-turn empower counters
+        // Switch turn & clear end-of-turn empower counters & expired named card taxes
         active.materializedThisTurn = false;
         active.materializeCountThisTurn = 0;
         const activeChamp = active.field.find((c) => c.instanceId === active.championInstanceId);
@@ -2523,35 +3520,40 @@ export class GameEngine {
         state.priorityPlayerId = nextPlayerId;
         state.turnNumber += 1;
 
-        const nextPlayer = state.players[nextPlayerId];
-        // Official GA Rule: Only Turn 1 skips Wake Up/Materialize/Recollection/Draw; Turn 2 enters Wake Up -> Materialize normally!
-        state.phase = 'WAKE_UP';
-        for (const c of nextPlayer.field) {
-          c.rested = false;
+        // Clear Kingdom's Divide taxes expiring at beginning of nextPlayerId's turn
+        if (state.namedCardTaxes?.length) {
+          state.namedCardTaxes = state.namedCardTaxes.filter(
+            (t) => t.expiresOnTurnOfPlayerId !== nextPlayerId
+          );
         }
-        this.addLog(
-          state,
-          `Turn ${state.turnNumber}: ${nextPlayer.name}'s turn begins (Wake Up).`,
-          `第 ${state.turnNumber} 回合：輪到 ${nextPlayer.name}（甦醒階段）。`,
-          nextPlayerId
-        );
+
+        const nextPlayer = state.players[nextPlayerId];
+        // Official GA Rule: Turn 2 (second player's first turn) SKIPS Wake Up, Materialize, and Recollection -> goes directly to Draw (draw 1) -> Main, and CAN attack!
+        if (state.turnNumber === 2) {
+          state.phase = 'DRAW';
+          this.drawCards(state, nextPlayerId, 1);
+          this.addLog(
+            state,
+            `Turn 2 (${nextPlayer.name}'s first turn): Skips Wake Up, Materialize, and Recollection phases per official rules -> Draw Phase (drew 1 card; may attack this turn).`,
+            `第 2 回合（後攻首回合）：依官方規則跳過甦醒／物質化／回憶階段，直接進入抽牌階段並抽 1 張牌（本回合可宣告攻擊）！`,
+            nextPlayerId
+          );
+        } else {
+          state.phase = 'WAKE_UP';
+          for (const c of nextPlayer.field) {
+            c.rested = false;
+          }
+          this.addLog(
+            state,
+            `Turn ${state.turnNumber}: ${nextPlayer.name}'s turn begins (Wake Up).`,
+            `第 ${state.turnNumber} 回合：輪到 ${nextPlayer.name}（甦醒階段）。`,
+            nextPlayerId
+          );
+        }
         break;
       }
       default: {
         state.phase = 'MAIN';
-        if (active.field.some((c) => c.slug === 'fractal-of-rain' && c.imbued)) {
-          this.openChoice(
-            state,
-            active.id,
-            'fractal-of-rain-recollection',
-            'Fractal of Rain（Imbued）',
-            '【回憶階段開始】Fractal of Rain 已灌注！請選擇要磨 1 張牌的玩家：',
-            [
-              { id: 'opp', label: '對手（牌庫頂 1 張送入墓地）' },
-              { id: 'self', label: '自己（牌庫頂 1 張送入墓地）' },
-            ]
-          );
-        }
         state.priorityPlayerId = active.id;
       }
     }
