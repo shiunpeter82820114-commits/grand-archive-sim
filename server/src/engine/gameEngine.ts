@@ -1037,16 +1037,18 @@ export class GameEngine {
         const idx = player.field.findIndex((c) => c.instanceId === ally.instanceId);
         if (idx >= 0) {
           player.field.splice(idx, 1);
-          ally.zone = 'graveyard';
+          const destZone = ally.ephemeral ? 'banishment' : 'graveyard';
+          ally.zone = destZone;
+          ally.ephemeral = false;
           ally.damage = 0;
           ally.powerMod = 0;
           ally.lifeMod = 0;
           ally.rested = false;
-          player.graveyard.push(ally);
+          player[destZone].push(ally);
           this.addLog(
             state,
-            `${ally.name} was destroyed and sent to Graveyard.`,
-            `${ally.nameZh} 被摧毀並進入墓地。`,
+            `${ally.name} was destroyed and sent to ${destZone === 'banishment' ? 'Banishment (Ephemeral)' : 'Graveyard'}.`,
+            `${ally.nameZh} 被摧毀並進入${destZone === 'banishment' ? '放逐區（Ephemeral）' : '墓地'}。`,
             pid
           );
           // Official On Death / On Destroy trigger
@@ -1104,16 +1106,19 @@ export class GameEngine {
     if (found.card.types.includes('CHAMPION')) return;
     // Official GA Rule: Immortality objects cannot be destroyed or sent to Graveyard from the field
     if (toZone === 'graveyard' && found.zone === 'field' && hasKeyword(found.card, 'Immortality')) return;
+    // Official GA Rule: If an ephemeral object would leave the field, banish it instead
+    const finalZone = found.zone === 'field' && found.card.ephemeral ? 'banishment' : toZone;
     found.player[found.zone].splice(found.index, 1);
-    found.card.zone = toZone;
+    found.card.zone = finalZone;
+    found.card.ephemeral = false;
     found.card.rested = false;
     found.card.damage = 0;
     found.card.powerMod = 0;
-    found.player[toZone].push(found.card);
+    found.player[finalZone].push(found.card);
     this.addLog(
       state,
-      `${found.card.name} moved to ${toZone}.`,
-      `${found.card.nameZh} 移動至 ${toZone}。`,
+      `${found.card.name} moved to ${finalZone}.`,
+      `${found.card.nameZh} 移動至 ${finalZone}${finalZone === 'banishment' && toZone !== 'banishment' ? '（Ephemeral 替代放逐）' : ''}。`,
       found.player.id
     );
   }
@@ -1932,22 +1937,8 @@ export class GameEngine {
             this.addLog(state, `${c.name} woke up due to Vigor.`, `${c.nameZh} 因「活力 (Vigor)」於結束階段甦醒。`, active.id);
           }
         }
-        // Sacrifice Ephemeral cards at End Phase
-        for (let i = active.field.length - 1; i >= 0; i--) {
-          if (active.field[i].ephemeral) {
-            const [eph] = active.field.splice(i, 1);
-            eph.zone = 'graveyard';
-            eph.ephemeral = false;
-            eph.rested = false;
-            active.graveyard.push(eph);
-            this.addLog(
-              state,
-              `${eph.name} (Ephemeral) was sacrificed at End Phase.`,
-              `${eph.nameZh}（Ephemeral）於結束階段自我犧牲進入墓地。`,
-              active.id
-            );
-          }
-        }
+        // Note: In Grand Archive, Ephemeral objects do NOT sacrifice themselves at End Phase;
+        // Ephemeral means "If this object would leave the field, banish it instead."
         state.priorityPlayerId = active.id;
         break;
       }

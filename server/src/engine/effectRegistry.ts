@@ -1231,6 +1231,7 @@ export function resolveAutomaticEffect(ctx: EffectContext): boolean {
       if (!l) return false;
       if (/^(?:On Attack|On Death|On Hit|On Leave)\s*:/i.test(l)) return false;
       if (/^At the beginning of/i.test(l)) return false;
+      if (/^You may activate this card from your material deck/i.test(l)) return false;
       const colonIdx = l.indexOf(':');
       if (colonIdx > 0 && !/^On Enter/i.test(l)) {
         const costPart = l.slice(0, colonIdx);
