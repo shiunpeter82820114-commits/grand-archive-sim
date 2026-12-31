@@ -1408,7 +1408,7 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
                             }}
                             className="mt-2 w-full rounded bg-amber-600 py-1 text-[11px] font-bold text-white hover:bg-amber-500"
                           >
-                            ⚡ 從放逐區使用
+                            ⚡ 從放逐區使用 (費用 R:{getEffectiveCostClient(c, 'PLAY_CARD')})
                           </button>
                         )}
                       </div>
@@ -1529,6 +1529,12 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
                 </h3>
                 <p className="mt-0.5 text-xs text-slate-300">
                   需要支付 <span className="font-bold text-amber-300">{pendingPlay.requiredCost}</span> 點費用
+                  {pendingPlay.mode === 'PLAY_CARD' &&
+                    (pendingPlay.card.costReserve ?? 0) > pendingPlay.requiredCost && (
+                      <span className="ml-1.5 text-emerald-400">
+                        （原 {pendingPlay.card.costReserve}，已減免 {(pendingPlay.card.costReserve ?? 0) - pendingPlay.requiredCost}）
+                      </span>
+                    )}
                 </p>
               </div>
               <button
