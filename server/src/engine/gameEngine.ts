@@ -69,11 +69,16 @@ function shuffle<T>(arr: T[]): T[] {
 }
 
 function getHighestRarityImageUrl(card: CardData): string {
-  const editions = (card.editions ?? []).filter((e) => Boolean(e.imageUrl));
+  const editions = (card.editions ?? []).filter((e) => {
+    if (!e.imageUrl) return false;
+    // Exclude SP2 DIY blank-art Spirit templates
+    if (/^SP2$/i.test(e.setPrefix || '') && /^spirit-of-/i.test(card.slug)) return false;
+    return true;
+  });
   if (editions.length === 0) return card.imageUrl;
   const sorted = [...editions].sort((a, b) => {
     if ((b.rarity ?? 0) !== (a.rarity ?? 0)) return (b.rarity ?? 0) - (a.rarity ?? 0);
-    // Prefer non-default / alt-art editions on rarity tie
+    // Prefer non-default / alt-art / newer collector editions on rarity tie
     return (a.isDefault ? 1 : 0) - (b.isDefault ? 1 : 0);
   });
   return sorted[0]?.imageUrl || card.imageUrl;
