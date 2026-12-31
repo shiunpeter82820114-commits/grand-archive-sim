@@ -584,18 +584,19 @@ export function isCardScripted(slug: string, effectText: string): boolean {
   const text = stripMarkdown(effectText || '').trim();
   if (!text) return true;
   const patterns = [
-    /draw (?:a|an|one|two|three|four|five|six|\d+) cards?/i,
+    /draw (?:a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+) cards?/i,
     /materialize a card/i,
-    /deal \d+ damage/i,
+    /deal (?:\d+|X) damage/i,
     /prevent (?:the next )?\d+/i,
     /gains? \+\d+ power/i,
     /gets? [+-]\d+ power/i,
     /gains? \+\d+ life/i,
     /recover \d+/i,
-    /(?:rest|wake|destroy|banish|return) target/i,
-    /put a \w+ counter/i,
+    /(?:rest|wake|destroy|banish|return|suppress) target/i,
+    /put (?:a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+) \w+ counters?/i,
     /costs? \d+ less/i,
-    /\b(floating memory|taunt|intercept|stealth|true sight|spellshroud|class bonus|glimpse)\b/i,
+    /summon (?:a|an|one|two|three|four|\d+)/i,
+    /\b(floating memory|taunt|intercept|stealth|true sight|spellshroud|class bonus|glimpse|scavenge|negate|empower|transform|distant|vigor|steadfast|hindered|immortality|omnishroud)\b/i,
   ];
   return patterns.some((p) => p.test(text));
 }
@@ -829,11 +830,12 @@ export function resolveEffectClause(rawClause: string, ctx: EffectContext, skipY
     }
   }
 
-  // 7d. Glimpse X / Look at top X cards
-  const glimpseMatch = clause.match(/(glimpse|look at the top) (a|an|one|two|three|four|five|six|\d+)/i);
+  // 7d. Glimpse X / Look at top X cards / Scavenge X
+  const glimpseMatch = clause.match(/(glimpse|look at the top|scavenge) (a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+)/i);
   if (glimpseMatch) {
     const cnt = parseNum(glimpseMatch[2]);
-    const mode = glimpseMatch[1].toLowerCase() === 'glimpse' ? 'GLIMPSE' : 'TOP_ONLY';
+    const kw = glimpseMatch[1].toLowerCase();
+    const mode = kw === 'glimpse' || kw === 'scavenge' ? 'GLIMPSE' : 'TOP_ONLY';
     let drawAfter = 0;
     if (isDeckViewWithDraw) {
       const dm = clause.match(/(?:glimpse|look at the top) [^.]*\.\s*(?:then\s+)?draw (a|an|one|two|three|four|five|six|\d+) cards?/i);
@@ -866,6 +868,29 @@ export function resolveEffectClause(rawClause: string, ctx: EffectContext, skipY
   }
 
   // 7f. Discard / Opponent discards / Opponent puts cards from hand into memory
+  const selfDiscardMatch = clause.match(/(?:^|[^a-z])discard (a|an|one|two|three|\d+) cards?(?: at random)?/i);
+  if (selfDiscardMatch && !/opponent discards/i.test(clause)) {
+    const cnt = parseNum(selfDiscardMatch[1]);
+    const player = state.players[controllerId];
+    if (player) {
+      let discarded = 0;
+      for (let i = 0; i < cnt && player.hand.length > 0; i++) {
+        const idx = /at random/i.test(clause) ? Math.floor(Math.random() * player.hand.length) : 0;
+        const [disc] = player.hand.splice(idx, 1);
+        disc.zone = 'graveyard';
+        player.graveyard.push(disc);
+        discarded++;
+      }
+      if (discarded > 0) {
+        ctx.addLog(
+          `${stackItem.name}: discarded ${discarded} card(s).`,
+          `${stackItem.nameZh}：棄掉了 ${discarded} 張手牌。`,
+          controllerId
+        );
+        resolvedAny = true;
+      }
+    }
+  }
   if (/opponent discards a card/i.test(clause) && opponentId) {
     const opp = state.players[opponentId];
     if (opp && opp.hand.length > 0) {
@@ -900,7 +925,7 @@ export function resolveEffectClause(rawClause: string, ctx: EffectContext, skipY
     }
   }
 
-  // 7g. Transform (double-faced cards) & Keyword / Status grants
+  // 7g. Transform, Empower, Negate, & Keyword / Status grants
   if (/\btransform\b/i.test(clause)) {
     const targetId = ctx.source?.instanceId ?? stackItem.targetIds[0];
     const wakeUp = /wake up and transform/i.test(clause);
@@ -908,7 +933,40 @@ export function resolveEffectClause(rawClause: string, ctx: EffectContext, skipY
       resolvedAny = true;
     }
   }
-  if (/\b(becomes distant|becomes fostered|gains? stealth|gains? spellshroud|suppress|empower \d+)\b/i.test(clause)) {
+  const empowerMatch = clause.match(/\bempower (\d+)\b/i);
+  if (empowerMatch) {
+    const amt = parseInt(empowerMatch[1], 10);
+    const champ = state.players[controllerId]?.field.find(
+      (c) => c.instanceId === state.players[controllerId]?.championInstanceId
+    );
+    if (champ && amt > 0) {
+      champ.counters['empower'] = (champ.counters['empower'] ?? 0) + amt;
+      ctx.addLog(
+        `${stackItem.name}: Empower ${amt}.`,
+        `${stackItem.nameZh}：獲得 Empower ${amt}。`,
+        controllerId
+      );
+      resolvedAny = true;
+    }
+  }
+  if (/\bnegate\b/i.test(clause) && state.stack.length > 0) {
+    const countered = state.stack.pop();
+    if (countered) {
+      const owner = state.players[countered.controllerId];
+      const card = countered.payload?.card as CardInstance | undefined;
+      if (owner && card && countered.kind === 'CARD') {
+        card.zone = 'graveyard';
+        owner.graveyard.push(card);
+      }
+      ctx.addLog(
+        `${stackItem.name}: negated ${countered.name}!`,
+        `${stackItem.nameZh}：無效了堆疊上的 ${countered.nameZh}！`,
+        controllerId
+      );
+      resolvedAny = true;
+    }
+  }
+  if (/\b(becomes distant|becomes fostered|gains? stealth|gains? spellshroud|suppress)\b/i.test(clause)) {
     const targetId = stackItem.targetIds[0] ?? state.players[controllerId]?.championInstanceId;
     if (targetId && /suppress/i.test(clause)) {
       ctx.restUnit(targetId, true);
