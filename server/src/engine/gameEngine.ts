@@ -172,6 +172,8 @@ export class GameEngine {
       // Opening hand: 7 cards
       const hand = shuffledMain.splice(0, 7).map((c) => ({ ...c, zone: 'hand' as ZoneName }));
 
+      const hasLookingGlass = materialDeck.some((c) => c.slug === 'the-looking-glass');
+
       players[pInput.id] = {
         id: pInput.id,
         name: pInput.name,
@@ -189,6 +191,19 @@ export class GameEngine {
         materializedThisTurn: false,
         materializeCountThisTurn: 0,
         pendingMaterialize: 0,
+        pendingDeckView: null,
+        pendingChoice: hasLookingGlass
+          ? {
+              id: uuid(),
+              slug: 'the-looking-glass-start',
+              sourceName: 'The Looking Glass',
+              prompt: '你的起始物質牌組中有 The Looking Glass，是否在遊戲開始時直接放到場上？',
+              options: [
+                { id: 'yes', label: '是，開局放到場上' },
+                { id: 'no', label: '否，留在物質牌組' },
+              ],
+            }
+          : null,
         lost: false,
       };
     }
@@ -404,8 +419,8 @@ export class GameEngine {
       addPreventDamage: (tid, amt) => this.addPreventDamage(state, tid, amt),
       grantMaterialize: (pid, cnt) => this.grantMaterialize(state, pid, cnt),
       openDeckView: (pid, cnt, m, s, d) => this.openDeckView(state, pid, cnt, m, s, d),
-      openCardSelect: (pid, slug, sn, cards, minS, maxS) =>
-        this.openCardSelect(state, pid, slug, sn, cards, minS, maxS),
+      openCardSelect: (pid, slug, sn, cards, minS, maxS, pl) =>
+        this.openCardSelect(state, pid, slug, sn, cards, minS, maxS, pl),
       openChoice: (pid, slug, sn, pr, opts, pl) =>
         this.openChoice(state, pid, slug, sn, pr, opts, pl),
       banishFromMemory: (pid, idxs) => this.banishFromMemory(state, pid, idxs),
@@ -497,6 +512,140 @@ export class GameEngine {
     const { slug, sourceName, payload } = player.pendingChoice;
     player.pendingChoice = null;
     const champ = player.field.find((c) => c.instanceId === player.championInstanceId);
+
+    if (slug === 'the-looking-glass-start') {
+      if (optionId === 'yes') {
+        const lgIdx = player.materialDeck.findIndex((c) => c.slug === 'the-looking-glass');
+        if (lgIdx >= 0) {
+          const [lg] = player.materialDeck.splice(lgIdx, 1);
+          lg.zone = 'field';
+          player.field.push(lg);
+          this.addLog(
+            state,
+            `${player.name} began the game with The Looking Glass on the field.`,
+            `${player.name} 選擇開局將 The Looking Glass 直接放置於場上！`,
+            playerId
+          );
+        }
+      } else {
+        this.addLog(
+          state,
+          `${player.name} kept The Looking Glass in Material Deck.`,
+          `${player.name} 選擇將 The Looking Glass 留在物質牌組。`,
+          playerId
+        );
+      }
+      return { ok: true };
+    }
+
+    if (slug === 'fractal-of-insight') {
+      if (optionId === 'yes') {
+        const srcId = typeof payload?.sourceInstanceId === 'string' ? payload.sourceInstanceId : undefined;
+        const fi = srcId ? player.field.find((c) => c.instanceId === srcId) : undefined;
+        if (fi && !fi.rested) {
+          fi.rested = true;
+          this.openDeckView(state, playerId, 2, 'GLIMPSE', 'Fractal of Insight', 0);
+          this.addLog(
+            state,
+            'Fractal of Insight rested -> Glimpse 2.',
+            'Fractal of Insight 選擇橫置並窺視（Glimpse 2）。',
+            playerId
+          );
+        }
+      } else {
+        this.addLog(
+          state,
+          'Fractal of Insight: declined rest/glimpse.',
+          'Fractal of Insight：選擇不橫置。',
+          playerId
+        );
+      }
+      return { ok: true };
+    }
+
+    if (slug === 'fractal-of-rain-recollection') {
+      const oppId = state.playerOrder.find((id) => id !== playerId);
+      const targetPid = optionId === 'self' ? playerId : (oppId ?? playerId);
+      const tp = state.players[targetPid];
+      if (tp && tp.mainDeck.length > 0) {
+        const milled = tp.mainDeck.shift()!;
+        milled.zone = 'graveyard';
+        tp.graveyard.push(milled);
+        this.addLog(
+          state,
+          `Fractal of Rain (Imbued): ${tp.name} milled ${milled.name}.`,
+          `Fractal of Rain（已灌注）【回憶階段】：${tp.name} 將牌庫頂的 ${milled.nameZh} 送入墓地！`,
+          playerId
+        );
+      }
+      return { ok: true };
+    }
+
+    if (slug === 'acquiescing-rejection-opp') {
+      const targetStackId = typeof payload?.targetStackId === 'string' ? payload.targetStackId : '';
+      const casterId = typeof payload?.casterId === 'string' ? payload.casterId : '';
+      if (optionId === 'let_draw') {
+        if (casterId) this.drawCards(state, casterId, 2);
+        this.addLog(
+          state,
+          `${player.name} let opponent draw 2 cards to prevent Acquiescing Rejection negate.`,
+          `${player.name} 選擇讓對手抽 2 張牌，保住堆疊上的卡牌不被反擊！`,
+          playerId
+        );
+      } else {
+        const idx = state.stack.findIndex((it) => it.id === targetStackId);
+        if (idx >= 0) {
+          const [negated] = state.stack.splice(idx, 1);
+          const card = negated.payload?.card as CardInstance | undefined;
+          if (card) {
+            card.zone = 'banishment';
+            player.banishment.push(card);
+          }
+          this.addLog(
+            state,
+            `Acquiescing Rejection negated and banished ${negated.name}!`,
+            `Acquiescing Rejection 反擊並放逐了 ${negated.nameZh}！`,
+            casterId || playerId
+          );
+        }
+      }
+      return { ok: true };
+    }
+
+    if (slug === 'frostbind-opp') {
+      const targetStackId = typeof payload?.targetStackId === 'string' ? payload.targetStackId : '';
+      const casterId = typeof payload?.casterId === 'string' ? payload.casterId : '';
+      if (optionId === 'pay_2' && player.hand.length >= 2) {
+        const moved = player.hand.splice(0, 2);
+        for (const c of moved) {
+          c.zone = 'memory';
+          player.memory.push(c);
+        }
+        this.addLog(
+          state,
+          `${player.name} paid (2) to prevent Frostbind negate.`,
+          `${player.name} 支付了 (2)（放 2 張進記憶區），保住堆疊上的卡牌不被反擊！`,
+          playerId
+        );
+      } else {
+        const idx = state.stack.findIndex((it) => it.id === targetStackId);
+        if (idx >= 0) {
+          const [negated] = state.stack.splice(idx, 1);
+          const card = negated.payload?.card as CardInstance | undefined;
+          if (card) {
+            card.zone = 'banishment';
+            player.banishment.push(card);
+          }
+          this.addLog(
+            state,
+            `Frostbind negated and banished ${negated.name}!`,
+            `Frostbind 反擊並放逐了 ${negated.nameZh}！`,
+            casterId || playerId
+          );
+        }
+      }
+      return { ok: true };
+    }
 
     if (slug === 'harness-lightning') {
       const srcId = typeof payload?.sourceInstanceId === 'string' ? payload.sourceInstanceId : undefined;
@@ -703,7 +852,8 @@ export class GameEngine {
     sourceName: string,
     cards: CardInstance[],
     minSelect: number,
-    maxSelect: number
+    maxSelect: number,
+    payload?: Record<string, unknown>
   ): void {
     const player = state.players[playerId];
     if (!player || cards.length === 0) return;
@@ -716,6 +866,7 @@ export class GameEngine {
       minSelect,
       maxSelect,
       slug,
+      payload,
     };
     this.addLog(
       state,
@@ -761,13 +912,109 @@ export class GameEngine {
     if (!player || !player.pendingDeckView) {
       return { ok: false, error: '目前沒有待處理的牌庫檢視。' };
     }
-    const { cards, drawAfter, sourceName, mode, maxSelect, slug } = player.pendingDeckView;
+    const { cards, drawAfter, sourceName, mode, maxSelect, slug, payload } = player.pendingDeckView;
     const byId = new Map(cards.map((c) => [c.instanceId, c]));
 
     if (mode === 'SELECT_CARDS') {
       const limit = maxSelect ?? cards.length;
       const chosenIds = topIds.slice(0, limit);
       player.pendingDeckView = null;
+
+      if (slug === 'frostsworn-paladin') {
+        const chosenId = chosenIds[0];
+        if (chosenId) {
+          const gIdx = player.graveyard.findIndex((c) => c.instanceId === chosenId);
+          if (gIdx >= 0) {
+            const [banished] = player.graveyard.splice(gIdx, 1);
+            banished.zone = 'banishment';
+            player.banishment.push(banished);
+            this.drawCards(state, playerId, 1);
+            const srcId = typeof payload?.sourceInstanceId === 'string' ? payload.sourceInstanceId : '';
+            const paladin = player.field.find((c) => c.instanceId === srcId) ?? player.field.find((c) => c.slug === 'frostsworn-paladin');
+            if (paladin) {
+              paladin.counters['buff'] = (paladin.counters['buff'] ?? 0) + 1;
+              this.buffUnit(state, paladin.instanceId, 1, 1);
+            }
+            this.addLog(
+              state,
+              `Frostsworn Paladin banished ${banished.name} from graveyard, drew 1 card, and gained a buff counter!`,
+              `Frostsworn Paladin 從墓地放逐了 ${banished.nameZh}，抽了 1 張牌並獲得 1 個 buff 指示物！`,
+              playerId
+            );
+          }
+        } else {
+          this.addLog(state, 'Frostsworn Paladin: declined banishing from graveyard.', 'Frostsworn Paladin：選擇不從墓地放逐。', playerId);
+        }
+        return { ok: true };
+      }
+
+      if (slug === 'fractal-of-refreshment') {
+        const movedNames: string[] = [];
+        for (const id of chosenIds) {
+          const mIdx = player.memory.findIndex((c) => c.instanceId === id);
+          if (mIdx >= 0) {
+            const [c] = player.memory.splice(mIdx, 1);
+            c.zone = 'mainDeck';
+            player.mainDeck.push(c);
+            movedNames.push(c.nameZh || c.name);
+          }
+        }
+        if (movedNames.length > 0) {
+          this.drawIntoMemory(state, playerId, movedNames.length);
+          this.addLog(
+            state,
+            `Fractal of Refreshment put ${movedNames.length} water card(s) on bottom of deck and drew ${movedNames.length} into memory.`,
+            `Fractal of Refreshment 將 ${movedNames.length} 張水屬性牌（${movedNames.join('、')}）放到牌庫底，並抽了 ${movedNames.length} 張牌放入記憶區！`,
+            playerId
+          );
+        } else {
+          this.addLog(state, 'Fractal of Refreshment: chose 0 cards.', 'Fractal of Refreshment：選擇不放回牌庫底。', playerId);
+        }
+        return { ok: true };
+      }
+
+      if (slug === 'diao-chan-memory-spell') {
+        const chosenId = chosenIds[0];
+        if (!chosenId) {
+          this.addLog(state, 'Diao Chan, Enchantress: cancelled memory spell.', 'Diao Chan：取消從記憶區施放法術。', playerId);
+          return { ok: true };
+        }
+        const mIdx = player.memory.findIndex((c) => c.instanceId === chosenId);
+        const champ = player.field.find((c) => c.instanceId === player.championInstanceId);
+        if (mIdx >= 0 && champ) {
+          const spell = player.memory[mIdx];
+          const cost = calculateEffectiveCost(player, spell, 'PLAY_CARD');
+          const have = champ.counters['glimmer'] ?? 0;
+          if (have < cost) {
+            return { ok: false, error: `glimmer 指示物不足（需要 ${cost}，目前 ${have}）！` };
+          }
+          champ.counters['glimmer'] = have - cost;
+          player.memory.splice(mIdx, 1);
+          spell.activatedFromMemory = true;
+          spell.zone = 'field';
+          const oppId = state.playerOrder.find((id) => id !== playerId);
+          const oppChampId = oppId ? state.players[oppId]?.championInstanceId : null;
+          const targetIds = oppChampId ? [oppChampId] : [];
+          const stackItem: StackItem = {
+            id: uuid(),
+            sourceInstanceId: spell.instanceId,
+            slug: spell.slug,
+            name: spell.name,
+            nameZh: spell.nameZh,
+            controllerId: playerId,
+            kind: 'CARD',
+            targetIds,
+            description: `${player.name} activates ${spell.name} from Memory (Diao Chan)`,
+            descriptionZh: `${player.name} 透過貂蟬從記憶區施放 ${spell.nameZh}`,
+            cardSnapshot: spell,
+            payload: { card: spell, activatedFromMemory: true },
+          };
+          state.stack.push(stackItem);
+          state.consecutivePasses = 0;
+          this.addLog(state, stackItem.description, stackItem.descriptionZh, playerId);
+        }
+        return { ok: true };
+      }
 
       if (slug === 'angelic-channeling') {
         const banishedNames: string[] = [];
@@ -1154,16 +1401,23 @@ export class GameEngine {
     playerId: string,
     handCostIds: string[],
     floatingGraveyardIds: string[],
-    requiredCost: number
+    requiredCost: number,
+    reservableIds: string[] = []
   ): { ok: boolean; error?: string } {
     const player = state.players[playerId];
     if (!player) return { ok: false, error: 'Player not found' };
 
-    const totalProvided = handCostIds.length + floatingGraveyardIds.length;
+    const totalProvided = handCostIds.length + floatingGraveyardIds.length + reservableIds.length;
     if (totalProvided < requiredCost) {
       return {
         ok: false,
-        error: `需要支付 ${requiredCost} 點費用，目前僅選擇了 ${totalProvided} 張牌。`,
+        error: `需要支付 ${requiredCost} 點費用，目前僅選擇了 ${totalProvided} 點。`,
+      };
+    }
+    if (totalProvided > requiredCost) {
+      return {
+        ok: false,
+        error: `只需支付 ${requiredCost} 點費用，不能多付（目前選了 ${totalProvided} 點）！`,
       };
     }
 
@@ -1179,6 +1433,28 @@ export class GameEngine {
       const card = player.graveyard.find((c) => c.instanceId === id);
       if (!card || !hasKeyword(card, 'Floating Memory')) {
         return { ok: false, error: 'Selected graveyard card does not have Floating Memory.' };
+      }
+    }
+
+    // Validate Reservable field objects
+    for (const id of reservableIds) {
+      const obj = player.field.find((c) => c.instanceId === id);
+      if (!obj || obj.rested || !hasKeyword(obj, 'Reservable')) {
+        return { ok: false, error: '選擇的場上物件必須處於甦醒狀態且擁有「Reservable」！' };
+      }
+    }
+
+    // Rest Reservable objects
+    for (const id of reservableIds) {
+      const obj = player.field.find((c) => c.instanceId === id);
+      if (obj) {
+        obj.rested = true;
+        this.addLog(
+          state,
+          `${player.name} rested ${obj.name} (Reservable) to pay 1 reserve cost.`,
+          `${player.name} 橫置了 ${obj.nameZh}（Reservable）支付 1 點儲備費用。`,
+          playerId
+        );
       }
     }
 
@@ -1272,7 +1548,8 @@ export class GameEngine {
     cardInstanceId: string,
     handCostIds: string[] = [],
     floatingGraveyardIds: string[] = [],
-    targetIds: string[] = []
+    targetIds: string[] = [],
+    reservableIds: string[] = []
   ): { ok: boolean; error?: string } {
     if (state.winnerId) return { ok: false, error: 'Game is already finished.' };
     if (state.priorityPlayerId !== playerId) {
@@ -1386,7 +1663,12 @@ export class GameEngine {
       }
     }
 
-    const payRes = this.payCosts(state, playerId, handCostIds, floatingGraveyardIds, reserveCost);
+    // Snapshot paid hand card elements for Imbue N checks before splicing
+    const paidHandCards = handCostIds
+      .map((id) => player.hand.find((c) => c.instanceId === id))
+      .filter((c): c is CardInstance => Boolean(c));
+
+    const payRes = this.payCosts(state, playerId, handCostIds, floatingGraveyardIds, reserveCost, reservableIds);
     if (!payRes.ok) return payRes;
 
     // Re-find card index after splicing cost cards
@@ -1394,6 +1676,24 @@ export class GameEngine {
     const [played] = player[fromZone].splice(newIdx, 1);
     played.playableFromBanishment = false;
     played.ignoreElementalRequirements = false;
+
+    // Official Imbue N check (e.g. Fractal of Rain: Imbue 2 -> at least 2 paid cards share card's element)
+    const imbueMatch = (played.effect ?? '').match(/\bImbue (\d+)\b/i);
+    if (imbueMatch) {
+      const req = parseInt(imbueMatch[1], 10);
+      const matchingPaid = paidHandCards.filter((pc) =>
+        pc.elements.some((el) => played.elements.includes(el))
+      ).length;
+      if (matchingPaid >= req) {
+        played.imbued = true;
+        this.addLog(
+          state,
+          `${played.name} became Imbued (${matchingPaid}/${req} matching element cards)!`,
+          `${played.nameZh} 成功灌注（Imbued）！（支付牌含 ${matchingPaid} 張同屬性牌）`,
+          playerId
+        );
+      }
+    }
     played.zone = 'field'; // Temporarily represented on stack, then moves to field or graveyard
 
     const stackItem: StackItem = {
@@ -1634,7 +1934,8 @@ export class GameEngine {
     playerId: string,
     cardInstanceId: string,
     targetIds: string[] = [],
-    handCostIds: string[] = []
+    handCostIds: string[] = [],
+    reservableIds: string[] = []
   ): { ok: boolean; error?: string } {
     if (state.winnerId) return { ok: false, error: 'Game is already finished.' };
     if (state.priorityPlayerId !== playerId) {
@@ -1659,6 +1960,40 @@ export class GameEngine {
     }
     const ability = getActivatedAbility(card, player);
     if (!ability) return { ok: false, error: '此卡沒有可自動發動的主動能力。' };
+
+    if (ability.effectClause === 'DIAO_CHAN_MEMORY_SPELL') {
+      if (state.activePlayerId === playerId) {
+        return { ok: false, error: 'Diao Chan 的異能只能在「對手回合」啟動！' };
+      }
+      if (card.rested) {
+        return { ok: false, error: '此卡已經處於橫置狀態，無法橫置發動。' };
+      }
+      const glimmerHave = card.counters['glimmer'] ?? 0;
+      const reactionSpells = player.memory.filter(
+        (c) =>
+          (c.speed || c.subtypes.includes('REACTION')) &&
+          c.subtypes.includes('SPELL') &&
+          calculateEffectiveCost(player, c, 'PLAY_CARD') <= glimmerHave
+      );
+      if (reactionSpells.length === 0) {
+        return {
+          ok: false,
+          error: `記憶區沒有可施放的 Reaction 法術（目前 glimmer 指示物：${glimmerHave} 個）！`,
+        };
+      }
+      card.rested = true;
+      card.abilityActivationCount = (card.abilityActivationCount ?? 0) + 1;
+      this.openCardSelect(
+        state,
+        playerId,
+        'diao-chan-memory-spell',
+        'Diao Chan, Enchantress',
+        reactionSpells,
+        0,
+        1
+      );
+      return { ok: true };
+    }
 
     const abTargetReq = getTargetRequirement(ability.effectClause, 'ACTIVATE_ABILITY');
     if (abTargetReq.needsTarget) {
@@ -1698,7 +2033,7 @@ export class GameEngine {
     }
 
     if (ability.reserveCost > 0) {
-      const payRes = this.payCosts(state, playerId, handCostIds, [], ability.reserveCost);
+      const payRes = this.payCosts(state, playerId, handCostIds, [], ability.reserveCost, reservableIds);
       if (!payRes.ok) return payRes;
     }
 
@@ -1899,6 +2234,19 @@ export class GameEngine {
         }
         this.addLog(state, `${active.name}: Wake Up Phase.`, `${active.name}：甦醒階段（所有單位甦醒）。`, active.id);
         state.phase = 'MATERIALIZE';
+        if (active.field.some((c) => c.slug === 'fractal-of-rain' && c.imbued)) {
+          this.openChoice(
+            state,
+            active.id,
+            'fractal-of-rain-recollection',
+            'Fractal of Rain（Imbued）',
+            '【回憶階段開始】Fractal of Rain 已灌注！請選擇要磨 1 張牌的玩家：',
+            [
+              { id: 'opp', label: '對手（牌庫頂 1 張送入墓地）' },
+              { id: 'self', label: '自己（牌庫頂 1 張送入墓地）' },
+            ]
+          );
+        }
         state.priorityPlayerId = active.id;
         break;
       }
@@ -1938,6 +2286,19 @@ export class GameEngine {
             );
           }
         }
+        if (active.field.some((c) => c.slug === 'fractal-of-rain' && c.imbued)) {
+          this.openChoice(
+            state,
+            active.id,
+            'fractal-of-rain-recollection',
+            'Fractal of Rain（Imbued）',
+            '【回憶階段開始】Fractal of Rain 已灌注！請選擇要磨 1 張牌的玩家：',
+            [
+              { id: 'opp', label: '對手（牌庫頂 1 張送入墓地）' },
+              { id: 'self', label: '自己（牌庫頂 1 張送入墓地）' },
+            ]
+          );
+        }
         state.priorityPlayerId = active.id;
         break;
       }
@@ -1960,11 +2321,37 @@ export class GameEngine {
         state.phase = 'DRAW';
         this.drawCards(state, active.id, 1);
         this.addLog(state, `${active.name}: Draw Phase (drew 1 card).`, `${active.name}：抽牌階段（抽 1 張牌）。`, active.id);
+        if (active.field.some((c) => c.slug === 'fractal-of-rain' && c.imbued)) {
+          this.openChoice(
+            state,
+            active.id,
+            'fractal-of-rain-recollection',
+            'Fractal of Rain（Imbued）',
+            '【回憶階段開始】Fractal of Rain 已灌注！請選擇要磨 1 張牌的玩家：',
+            [
+              { id: 'opp', label: '對手（牌庫頂 1 張送入墓地）' },
+              { id: 'self', label: '自己（牌庫頂 1 張送入墓地）' },
+            ]
+          );
+        }
         state.priorityPlayerId = active.id;
         break;
       }
       case 'DRAW': {
         state.phase = 'MAIN';
+        if (active.field.some((c) => c.slug === 'fractal-of-rain' && c.imbued)) {
+          this.openChoice(
+            state,
+            active.id,
+            'fractal-of-rain-recollection',
+            'Fractal of Rain（Imbued）',
+            '【回憶階段開始】Fractal of Rain 已灌注！請選擇要磨 1 張牌的玩家：',
+            [
+              { id: 'opp', label: '對手（牌庫頂 1 張送入墓地）' },
+              { id: 'self', label: '自己（牌庫頂 1 張送入墓地）' },
+            ]
+          );
+        }
         state.priorityPlayerId = active.id;
         break;
       }
@@ -2005,6 +2392,19 @@ export class GameEngine {
         }
         state.combat = null;
         state.phase = 'MAIN';
+        if (active.field.some((c) => c.slug === 'fractal-of-rain' && c.imbued)) {
+          this.openChoice(
+            state,
+            active.id,
+            'fractal-of-rain-recollection',
+            'Fractal of Rain（Imbued）',
+            '【回憶階段開始】Fractal of Rain 已灌注！請選擇要磨 1 張牌的玩家：',
+            [
+              { id: 'opp', label: '對手（牌庫頂 1 張送入墓地）' },
+              { id: 'self', label: '自己（牌庫頂 1 張送入墓地）' },
+            ]
+          );
+        }
         state.priorityPlayerId = active.id;
         break;
       }
@@ -2067,6 +2467,25 @@ export class GameEngine {
             }
           }
         }
+        // Diao Chan, Dreaming Wish Inherited Effect: at beginning of end phase, top up glimmer counters to phantasia count
+        const activeChampEnd = active.field.find((c) => c.instanceId === active.championInstanceId);
+        if (
+          activeChampEnd &&
+          (activeChampEnd.slug === 'diao-chan-dreaming-wish' ||
+            activeChampEnd.lineage?.includes('Diao Chan, Dreaming Wish'))
+        ) {
+          const phanCnt = active.field.filter((c) => c.types.includes('PHANTASIA')).length;
+          const curGlimmer = activeChampEnd.counters['glimmer'] ?? 0;
+          if (curGlimmer < phanCnt) {
+            activeChampEnd.counters['glimmer'] = phanCnt;
+            this.addLog(
+              state,
+              `Diao Chan, Dreaming Wish: set glimmer counters to ${phanCnt} (matching Phantasias).`,
+              `Diao Chan, Dreaming Wish【結束階段】：將 glimmer 指示物補充至 ${phanCnt} 個（等同場上幻象數）！`,
+              active.id
+            );
+          }
+        }
         // Official Vigor ruling: Units with Vigor wake up at the beginning of your End Phase
         for (const c of active.field) {
           if (c.rested && hasKeyword(c, 'Vigor')) {
@@ -2076,6 +2495,19 @@ export class GameEngine {
         }
         // Note: In Grand Archive, Ephemeral objects do NOT sacrifice themselves at End Phase;
         // Ephemeral means "If this object would leave the field, banish it instead."
+        if (active.field.some((c) => c.slug === 'fractal-of-rain' && c.imbued)) {
+          this.openChoice(
+            state,
+            active.id,
+            'fractal-of-rain-recollection',
+            'Fractal of Rain（Imbued）',
+            '【回憶階段開始】Fractal of Rain 已灌注！請選擇要磨 1 張牌的玩家：',
+            [
+              { id: 'opp', label: '對手（牌庫頂 1 張送入墓地）' },
+              { id: 'self', label: '自己（牌庫頂 1 張送入墓地）' },
+            ]
+          );
+        }
         state.priorityPlayerId = active.id;
         break;
       }
@@ -2107,6 +2539,19 @@ export class GameEngine {
       }
       default: {
         state.phase = 'MAIN';
+        if (active.field.some((c) => c.slug === 'fractal-of-rain' && c.imbued)) {
+          this.openChoice(
+            state,
+            active.id,
+            'fractal-of-rain-recollection',
+            'Fractal of Rain（Imbued）',
+            '【回憶階段開始】Fractal of Rain 已灌注！請選擇要磨 1 張牌的玩家：',
+            [
+              { id: 'opp', label: '對手（牌庫頂 1 張送入墓地）' },
+              { id: 'self', label: '自己（牌庫頂 1 張送入墓地）' },
+            ]
+          );
+        }
         state.priorityPlayerId = active.id;
       }
     }

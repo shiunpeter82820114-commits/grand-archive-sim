@@ -182,6 +182,7 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
     requiredCost: number;
   } | null>(null);
   const [selectedHandCostIds, setSelectedHandCostIds] = useState<string[]>([]);
+  const [selectedReservableIds, setSelectedReservableIds] = useState<string[]>([]);
   const [selectedFloatingIds, setSelectedFloatingIds] = useState<string[]>([]);
   const [selectedTargetId, setSelectedTargetId] = useState<string>('');
   const [attackingSourceId, setAttackingSourceId] = useState<string | null>(null);
@@ -468,6 +469,8 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
         .filter((line) => {
           const l = line.trim();
           if (!l) return false;
+          if (/^At the beginning of/i.test(l)) return false;
+          if (/^(?:\[[^\]]+\]\s*)*Negate target card activation/i.test(l)) return false;
           const colonIdx = l.indexOf(':');
           if (colonIdx > 0 && !/^(?:\[[^\]]+\]\s*)*On Enter/i.test(l)) {
             const costPart = l.slice(0, colonIdx);
@@ -497,9 +500,10 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
     const allyOnly = !allyItemWeapon && /\btarget\s+(?:\w+\s+)?ally\b/i.test(text) && !/champion or ally/i.test(text);
     const champOnly = /\btarget\s+champion\b/i.test(text) && !/champion or ally/i.test(text);
     const nonChamp = allyItemWeapon || /\btarget\s+non-champion\b/i.test(text);
-    const ctrl = /\btarget\b[^.\n]*\byou don't control\b|\bopposing\b/i.test(text)
+    const unitOnly = !allyOnly && !champOnly && !nonChamp && /\btarget\s+unit\b|champion or ally/i.test(text);
+    const ctrl = /\btarget\b(?:\s+\w+){0,4}\s+(?:unit|ally|allies|champion|object|item|weapon|phantasia|domain)s?\s+you don't control\b|\bopposing\b/i.test(text)
       ? 'OPPONENT'
-      : /\btarget\b[^.\n]*\byou control\b/i.test(text)
+      : /\btarget\b(?:\s+\w+){0,4}\s+(?:unit|ally|allies|champion|object|item|weapon|phantasia|domain)s?\s+you control\b/i.test(text)
         ? 'SELF'
         : 'ANY';
 
@@ -511,6 +515,7 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
       if (allyOnly && !u.types.includes('ALLY')) return false;
       if (champOnly && !u.types.includes('CHAMPION')) return false;
       if (nonChamp && u.types.includes('CHAMPION')) return false;
+      if (unitOnly && !u.types.includes('ALLY') && !u.types.includes('CHAMPION')) return false;
       if (reqSubtype && !u.subtypes.includes(reqSubtype)) return false;
       return true;
     });
@@ -626,6 +631,7 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
   const startPlayCard = (card: CardInstance) => {
     const cost = getEffectiveCostClient(card, 'PLAY_CARD');
     setSelectedHandCostIds([]);
+    setSelectedReservableIds([]);
     setSelectedFloatingIds([]);
     setSelectedTargetId('');
     setPeekingBoard(false);
@@ -637,6 +643,7 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
   const startMaterialize = (card: CardInstance) => {
     const cost = getEffectiveMemoryCost(card);
     setSelectedHandCostIds([]);
+    setSelectedReservableIds([]);
     setSelectedFloatingIds([]);
     setSelectedTargetId('');
     setPeekingBoard(false);
@@ -648,6 +655,14 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
     const text = (unit.effect ?? '').replace(/\*\*/g, '').replace(/\*(.*?)\*/g, '$1');
     const escaped = unit.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const norm = text.replace(new RegExp(escaped, 'g'), 'CARDNAME');
+    if (
+      unit.types.includes('CHAMPION') &&
+      (unit.slug === 'diao-chan-enchantress' ||
+        unit.lineage?.includes('Diao Chan, Enchantress') ||
+        /Inherited Effect\s*[—-]\s*\[REST\]:\s*Activate a Reaction Spell card from your memory/i.test(norm))
+    ) {
+      return isMyTurn ? null : 0;
+    }
     for (const rawLine of norm.split(/\n+/)) {
       const line = rawLine.trim();
       if (!line || /^(?:On Enter|On Attack|On Death|On Hit|On Leave)\b/i.test(line)) continue;
@@ -695,6 +710,7 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
         type: 'PLAY_CARD',
         cardInstanceId: pendingPlay.card.instanceId,
         handCostIds: selectedHandCostIds,
+        reservableIds: selectedReservableIds,
         floatingGraveyardIds: selectedFloatingIds,
         targetIds: selectedTargetId ? [selectedTargetId] : [],
       });
@@ -703,6 +719,7 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
         type: 'ACTIVATE_ABILITY',
         cardInstanceId: pendingPlay.card.instanceId,
         handCostIds: selectedHandCostIds,
+        reservableIds: selectedReservableIds,
         targetIds: selectedTargetId ? [selectedTargetId] : [],
       });
     } else {
@@ -867,17 +884,23 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
                 攻擊
               </button>
             )}
-            {gameState.phase === 'COMBAT_DEFEND' && isMyPriority && !unit.rested && (
-              <button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  sendAction({ type: 'INTERCEPT', interceptorInstanceId: unit.instanceId });
-                }}
-                className="flex-1 py-0.5 text-sky-300 hover:bg-sky-500/20"
-              >
-                攔截
-              </button>
-            )}
+            {gameState.phase === 'COMBAT_DEFEND' &&
+              isMyPriority &&
+              !unit.rested &&
+              unit.types.includes('ALLY') &&
+              /\bIntercept\b/i.test(
+                (unit.effect ?? '').replace(/\*\*/g, '').replace(/\*(.*?)\*/g, '$1').replace(/\([^)]*\)/g, ' ')
+              ) && (
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    sendAction({ type: 'INTERCEPT', interceptorInstanceId: unit.instanceId });
+                  }}
+                  className="flex-1 py-0.5 text-sky-300 hover:bg-sky-500/20"
+                >
+                  攔截
+                </button>
+              )}
             {isMyPriority &&
               (() => {
                 const actCost = getActivationCost(unit);
@@ -893,6 +916,7 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
                       } else {
                         setHoveredCard(null);
                         setSelectedHandCostIds([]);
+                        setSelectedReservableIds([]);
                         setSelectedFloatingIds([]);
                         setSelectedTargetId('');
                         setPeekingBoard(false);
@@ -1034,17 +1058,29 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
           </div>
         )}
 
-        {/* Center: Phase Bar + Stack + Priority */}
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/20 bg-slate-950/80 px-4 py-2.5">
-          <div className="flex items-center gap-3">
-            <span className="rounded bg-slate-800 px-2 py-1 text-xs font-bold text-amber-300">
-              Turn {gameState.turnNumber}
+        {/* Center: Prominent Turn / Phase Bar + Stack + Priority */}
+        <div
+          className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 px-4 py-3.5 shadow-lg transition ${
+            isMyTurn
+              ? 'border-[#4fd1c2]/60 bg-gradient-to-r from-[#11253a] via-[#0f1c36] to-[#11253a]'
+              : 'border-rose-500/50 bg-gradient-to-r from-[#241226] via-[#15122b] to-[#241226]'
+          }`}
+        >
+          <div className="flex flex-wrap items-center gap-3">
+            <span
+              className={`rounded-xl px-3 py-1.5 text-sm font-extrabold tracking-wide shadow ${
+                isMyTurn
+                  ? 'bg-[#2f9c8f] text-white'
+                  : 'bg-rose-600/90 text-white'
+              }`}
+            >
+              第 {gameState.turnNumber} 回合 · {isMyTurn ? '🟢 你的回合' : '🔴 對手回合'}
             </span>
-            <span className="text-xs font-semibold text-slate-200">
-              目前階段：{PHASE_LABELS[gameState.phase] ?? gameState.phase}
+            <span className="rounded-lg border border-amber-400/40 bg-amber-500/15 px-3 py-1 text-sm font-bold text-amber-300">
+              {PHASE_LABELS[gameState.phase] ?? gameState.phase}
             </span>
             {attackingSourceId && (
-              <span className="animate-pulse rounded bg-rose-500/20 px-2 py-0.5 text-xs text-rose-300">
+              <span className="animate-pulse rounded-lg bg-rose-500/25 px-2.5 py-1 text-xs font-bold text-rose-200">
                 請點選對手的英雄或隨從作為攻擊目標
               </span>
             )}
@@ -1623,124 +1659,7 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
               </button>
             </div>
 
-            {pendingPlay.mode === 'MATERIALIZE' ? (
-              <div className="space-y-3">
-                <div className="rounded-lg border border-purple-500/30 bg-purple-950/20 p-3 text-xs text-purple-200">
-                  <p>
-                    依 Grand Archive 官方規則，物質化支付 <b>Memory 費用</b> 時，將從你的<b>記憶區（目前 {me.memory.length} 張）</b>隨機放逐{' '}
-                    <b className="text-amber-300">
-                      {Math.max(0, pendingPlay.requiredCost - selectedFloatingIds.length)}
-                    </b>{' '}
-                    張牌。
-                  </p>
-                  {me.memory.length + selectedFloatingIds.length < pendingPlay.requiredCost && (
-                    <p className="mt-1 font-semibold text-rose-300">
-                      記憶區張數不足！請先使用手牌支付 Reserve 費用累積記憶區。
-                    </p>
-                  )}
-                </div>
-
-                {/* Floating Memory from Graveyard */}
-                {me.graveyard.some((g) => /\bFloating Memory\b/i.test(g.effect ?? '')) && (
-                  <div className="space-y-2">
-                    <div className="text-xs font-semibold text-amber-300">
-                      可選用墓地「浮動記憶 (Floating Memory)」放逐抵扣 1 點 Memory：
-                    </div>
-                    <div className="grid grid-cols-3 gap-2.5 sm:grid-cols-5">
-                      {me.graveyard
-                        .filter((g) => /\bFloating Memory\b/i.test(g.effect ?? ''))
-                        .map((c) => {
-                          const picked = selectedFloatingIds.includes(c.instanceId);
-                          return (
-                            <div
-                              key={c.instanceId}
-                              onMouseEnter={() => setHoveredCard(c)}
-                              onMouseLeave={() => setHoveredCard(null)}
-                              onClick={() =>
-                                setSelectedFloatingIds((prev) =>
-                                  picked
-                                    ? prev.filter((id) => id !== c.instanceId)
-                                    : [...prev, c.instanceId]
-                                )
-                              }
-                              className={`cursor-pointer overflow-hidden rounded-lg border p-1.5 transition ${
-                                picked
-                                  ? 'border-amber-400 bg-amber-500/20 ring-2 ring-amber-400/50'
-                                  : 'border-slate-700 bg-slate-950 hover:border-slate-500'
-                              }`}
-                            >
-                              <div className="aspect-[63/88] w-full overflow-hidden rounded bg-slate-950">
-                                {c.imageUrl && (
-                                  <img
-                                    src={c.imageUrl}
-                                    alt={c.name}
-                                    className="h-full w-full object-contain"
-                                  />
-                                )}
-                              </div>
-                              <div className="mt-1 truncate text-[11px] font-semibold text-slate-100">
-                                {c.nameZh || c.name}
-                              </div>
-                            </div>
-                          );
-                        })}
-                    </div>
-                  </div>
-                )}
-              </div>
-            ) : (
-              pendingPlay.requiredCost > 0 && (
-                <div className="space-y-2">
-                  <div className="text-xs font-semibold text-sky-300">
-                    從手牌選擇放入記憶區 (Memory) 的卡牌（已選 {selectedHandCostIds.length} / {pendingPlay.requiredCost}）：
-                  </div>
-                  <div className="grid max-h-60 grid-cols-3 gap-2.5 overflow-y-auto pr-1 sm:grid-cols-5">
-                    {me.hand
-                      .filter((c) => c.instanceId !== pendingPlay.card.instanceId)
-                      .map((c) => {
-                        const picked = selectedHandCostIds.includes(c.instanceId);
-                        return (
-                          <div
-                            key={c.instanceId}
-                            onMouseEnter={() => setHoveredCard(c)}
-                            onMouseLeave={() => setHoveredCard(null)}
-                            onClick={() =>
-                              setSelectedHandCostIds((prev) =>
-                                picked
-                                  ? prev.filter((id) => id !== c.instanceId)
-                                  : [...prev, c.instanceId]
-                              )
-                            }
-                            className={`cursor-pointer overflow-hidden rounded-lg border p-1.5 transition ${
-                              picked
-                                ? 'border-[#4fd1c2] bg-[#2f9c8f]/25 ring-2 ring-[#4fd1c2]/60'
-                                : 'border-slate-700 bg-slate-950 hover:border-slate-500'
-                            }`}
-                          >
-                            <div className="aspect-[63/88] w-full overflow-hidden rounded bg-slate-950">
-                              {c.imageUrl && (
-                                <img
-                                  src={c.imageUrl}
-                                  alt={c.name}
-                                  className="h-full w-full object-contain"
-                                />
-                              )}
-                            </div>
-                            <div className="mt-1 truncate text-[11px] font-semibold text-slate-100">
-                              {c.nameZh || c.name}
-                            </div>
-                            <div className="text-[10px] text-sky-300">
-                              R:{c.costReserve ?? 0}
-                            </div>
-                          </div>
-                        );
-                      })}
-                  </div>
-                </div>
-              )
-            )}
-
-            {/* Visual Target Selection (strictly filtered by card's target requirements) */}
+            {/* Step 1: Visual Target Selection (clearly separated from cost payment) */}
             {pendingPlay.mode !== 'MATERIALIZE' &&
               (() => {
                 const req = getCardTargetReq(
@@ -1749,13 +1668,13 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
                 );
                 if (!req.needsTarget) return null;
                 return (
-                  <div className="space-y-2">
-                    <div className="flex items-center gap-2 text-xs font-semibold text-rose-300">
+                  <div className="space-y-2 rounded-xl border border-rose-500/40 bg-rose-950/15 p-3">
+                    <div className="flex items-center gap-2 text-xs font-bold text-rose-300">
                       <span>
-                        指定效果目標（{req.labelZh}）：
+                        ① 選擇效果目標（{req.labelZh}）：
                       </span>
                       {req.required && (
-                        <span className="rounded bg-rose-500/20 px-1.5 py-0.5 text-[10px] font-bold text-rose-200">
+                        <span className="rounded bg-rose-500/25 px-1.5 py-0.5 text-[10px] font-bold text-rose-200">
                           必選
                         </span>
                       )}
@@ -1821,6 +1740,181 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
                 );
               })()}
 
+            {pendingPlay.mode === 'MATERIALIZE' ? (
+              <div className="space-y-3">
+                <div className="rounded-lg border border-purple-500/30 bg-purple-950/20 p-3 text-xs text-purple-200">
+                  <p>
+                    依 Grand Archive 官方規則，物質化支付 <b>Memory 費用</b> 時，將從你的<b>記憶區（目前 {me.memory.length} 張）</b>隨機放逐{' '}
+                    <b className="text-amber-300">
+                      {Math.max(0, pendingPlay.requiredCost - selectedFloatingIds.length)}
+                    </b>{' '}
+                    張牌。
+                  </p>
+                  {me.memory.length + selectedFloatingIds.length < pendingPlay.requiredCost && (
+                    <p className="mt-1 font-semibold text-rose-300">
+                      記憶區張數不足！請先使用手牌支付 Reserve 費用累積記憶區。
+                    </p>
+                  )}
+                </div>
+
+                {/* Floating Memory from Graveyard */}
+                {me.graveyard.some((g) => /\bFloating Memory\b/i.test(g.effect ?? '')) && (
+                  <div className="space-y-2">
+                    <div className="text-xs font-semibold text-amber-300">
+                      可選用墓地「浮動記憶 (Floating Memory)」放逐抵扣 1 點 Memory：
+                    </div>
+                    <div className="grid grid-cols-3 gap-2.5 sm:grid-cols-5">
+                      {me.graveyard
+                        .filter((g) => /\bFloating Memory\b/i.test(g.effect ?? ''))
+                        .map((c) => {
+                          const picked = selectedFloatingIds.includes(c.instanceId);
+                          return (
+                            <div
+                              key={c.instanceId}
+                              onMouseEnter={() => setHoveredCard(c)}
+                              onMouseLeave={() => setHoveredCard(null)}
+                              onClick={() =>
+                                setSelectedFloatingIds((prev) =>
+                                  picked
+                                    ? prev.filter((id) => id !== c.instanceId)
+                                    : prev.length < pendingPlay.requiredCost
+                                      ? [...prev, c.instanceId]
+                                      : prev
+                                )
+                              }
+                              className={`cursor-pointer overflow-hidden rounded-lg border p-1.5 transition ${
+                                picked
+                                  ? 'border-amber-400 bg-amber-500/20 ring-2 ring-amber-400/50'
+                                  : 'border-slate-700 bg-slate-950 hover:border-slate-500'
+                              }`}
+                            >
+                              <div className="aspect-[63/88] w-full overflow-hidden rounded bg-slate-950">
+                                {c.imageUrl && (
+                                  <img
+                                    src={c.imageUrl}
+                                    alt={c.name}
+                                    className="h-full w-full object-contain"
+                                  />
+                                )}
+                              </div>
+                              <div className="mt-1 truncate text-[11px] font-semibold text-slate-100">
+                                {c.nameZh || c.name}
+                              </div>
+                            </div>
+                          );
+                        })}
+                    </div>
+                  </div>
+                )}
+              </div>
+            ) : (
+              pendingPlay.requiredCost > 0 && (
+                <div className="space-y-3 rounded-xl border border-sky-500/40 bg-sky-950/15 p-3">
+                  <div className="text-xs font-bold text-sky-300">
+                    ② 支付儲備費用（已選 {selectedHandCostIds.length + selectedReservableIds.length} / {pendingPlay.requiredCost} 點，不可超過）：
+                  </div>
+
+                  {/* Reservable Objects on Field */}
+                  {me.field.some(
+                    (f) =>
+                      !f.rested &&
+                      f.instanceId !== pendingPlay.card.instanceId &&
+                      /\bReservable\b/i.test((f.effect ?? '').replace(/\*\*/g, '').replace(/\([^)]*\)/g, ' '))
+                  ) && (
+                    <div className="space-y-1.5">
+                      <div className="text-[11px] font-semibold text-amber-300">
+                        可橫置場上「Reservable」物件抵扣 1 點費用：
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        {me.field
+                          .filter(
+                            (f) =>
+                              !f.rested &&
+                              f.instanceId !== pendingPlay.card.instanceId &&
+                              /\bReservable\b/i.test((f.effect ?? '').replace(/\*\*/g, '').replace(/\([^)]*\)/g, ' '))
+                          )
+                          .map((f) => {
+                            const picked = selectedReservableIds.includes(f.instanceId);
+                            const totalSelected = selectedHandCostIds.length + selectedReservableIds.length;
+                            return (
+                              <button
+                                key={f.instanceId}
+                                onClick={() =>
+                                  setSelectedReservableIds((prev) =>
+                                    picked
+                                      ? prev.filter((id) => id !== f.instanceId)
+                                      : totalSelected < pendingPlay.requiredCost
+                                        ? [...prev, f.instanceId]
+                                        : prev
+                                  )
+                                }
+                                className={`rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition ${
+                                  picked
+                                    ? 'border-amber-400 bg-amber-500/25 text-amber-200 ring-1 ring-amber-400'
+                                    : 'border-slate-700 bg-slate-900 text-slate-200 hover:border-amber-400/50'
+                                }`}
+                              >
+                                {picked ? '✓ 已選橫置：' : '橫置抵 1 費：'}
+                                {f.nameZh || f.name}
+                              </button>
+                            );
+                          })}
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="text-[11px] text-slate-300">
+                    從手牌選擇放入記憶區 (Memory) 的卡牌：
+                  </div>
+                  <div className="grid max-h-60 grid-cols-3 gap-2.5 overflow-y-auto pr-1 sm:grid-cols-5">
+                    {me.hand
+                      .filter((c) => c.instanceId !== pendingPlay.card.instanceId)
+                      .map((c) => {
+                        const picked = selectedHandCostIds.includes(c.instanceId);
+                        const totalSelected = selectedHandCostIds.length + selectedReservableIds.length;
+                        return (
+                          <div
+                            key={c.instanceId}
+                            onMouseEnter={() => setHoveredCard(c)}
+                            onMouseLeave={() => setHoveredCard(null)}
+                            onClick={() =>
+                              setSelectedHandCostIds((prev) =>
+                                picked
+                                  ? prev.filter((id) => id !== c.instanceId)
+                                  : totalSelected < pendingPlay.requiredCost
+                                    ? [...prev, c.instanceId]
+                                    : prev
+                              )
+                            }
+                            className={`cursor-pointer overflow-hidden rounded-lg border p-1.5 transition ${
+                              picked
+                                ? 'border-[#4fd1c2] bg-[#2f9c8f]/25 ring-2 ring-[#4fd1c2]/60'
+                                : 'border-slate-700 bg-slate-950 hover:border-slate-500'
+                            }`}
+                          >
+                            <div className="aspect-[63/88] w-full overflow-hidden rounded bg-slate-950">
+                              {c.imageUrl && (
+                                <img
+                                  src={c.imageUrl}
+                                  alt={c.name}
+                                  className="h-full w-full object-contain"
+                                />
+                              )}
+                            </div>
+                            <div className="mt-1 truncate text-[11px] font-semibold text-slate-100">
+                              {c.nameZh || c.name}
+                            </div>
+                            <div className="text-[10px] text-sky-300">
+                              R:{c.costReserve ?? 0}
+                            </div>
+                          </div>
+                        );
+                      })}
+                  </div>
+                </div>
+              )
+            )}
+
             <div className="flex justify-end gap-2 border-t border-slate-800 pt-3">
               <button
                 onClick={() => setPendingPlay(null)}
@@ -1832,7 +1926,7 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
                 disabled={
                   (pendingPlay.mode === 'MATERIALIZE'
                     ? me.memory.length + selectedFloatingIds.length < pendingPlay.requiredCost
-                    : selectedHandCostIds.length < pendingPlay.requiredCost) ||
+                    : selectedHandCostIds.length + selectedReservableIds.length !== pendingPlay.requiredCost) ||
                   (pendingPlay.mode !== 'MATERIALIZE' &&
                     (() => {
                       const req = getCardTargetReq(

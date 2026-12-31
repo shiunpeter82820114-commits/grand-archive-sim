@@ -107,6 +107,8 @@ export interface CardInstance {
   abilityActivationCount?: number;
   returnAtNextEndPhase?: boolean;
   lockedCardName?: string;
+  imbued?: boolean;
+  activatedFromMemory?: boolean;
   damage: number;
   preventDamage: number;
   powerMod: number;
@@ -166,6 +168,7 @@ export interface PlayerState {
     maxSelect?: number;
     minSelect?: number;
     slug?: string;
+    payload?: Record<string, unknown>;
   } | null;
   pendingChoice?: {
     id: string;

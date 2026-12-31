@@ -48,7 +48,8 @@ export interface EffectContext {
     sourceName: string,
     cards: CardInstance[],
     minSelect: number,
-    maxSelect: number
+    maxSelect: number,
+    payload?: Record<string, unknown>
   ) => void;
   openChoice: (
     playerId: string,
@@ -145,9 +146,18 @@ export function getEnabledElements(player: PlayerState): Set<string> {
 
 export function hasEnabledElements(
   player: PlayerState,
-  card: Pick<CardInstance, 'elements' | 'effect'> & { ignoreElementalRequirements?: boolean }
+  card: Pick<CardInstance, 'elements' | 'effect'> & {
+    subtypes?: string[];
+    ignoreElementalRequirements?: boolean;
+  }
 ): { ok: boolean; missing: string[] } {
   if (card.ignoreElementalRequirements) {
+    return { ok: true, missing: [] };
+  }
+  if (
+    card.subtypes?.includes('DISTORTION') &&
+    player.field.some((f) => f.slug === 'the-looking-glass')
+  ) {
     return { ok: true, missing: [] };
   }
   const text = stripMarkdown(card.effect ?? '');
@@ -280,6 +290,23 @@ export function getActivatedAbility(card: CardInstance, player?: PlayerState): P
   if (!text) return null;
   const escaped = card.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const norm = text.replace(new RegExp(escaped, 'g'), 'CARDNAME');
+
+  // Match Diao Chan, Enchantress Inherited Effect (also inherited by higher-level Diao Chan champions)
+  const hasDiaoChanInherited =
+    card.slug === 'diao-chan-enchantress' ||
+    card.lineage?.includes('Diao Chan, Enchantress') ||
+    /Inherited Effect\s*[—-]\s*\[REST\]:\s*Activate a Reaction Spell card from your memory/i.test(norm);
+  if (hasDiaoChanInherited && card.types.includes('CHAMPION')) {
+    return {
+      costType: 'REST',
+      reserveCost: 0,
+      requiresRest: true,
+      requiresBanish: false,
+      label: 'Activate a Reaction Spell card from your memory (opponent turn only)',
+      labelZh: '從記憶區施放一張 Reaction 法術（移除 glimmer 指示物）',
+      effectClause: 'DIAO_CHAN_MEMORY_SPELL',
+    };
+  }
 
   // Match lines like: "(6), [REST]: Transform..." or "(3), Banish CARDNAME: ..." or "[REST]: ..." or "Rest CARDNAME: ..." or "Banish CARDNAME: ..."
   const lines = norm.split(/\n+/);
@@ -715,6 +742,164 @@ const CUSTOM_EFFECTS: Record<string, EffectHandler> = {
   'quicksilver-grail': ({ controllerId, drawCards, addLog }) => {
     drawCards(controllerId, 1);
     addLog('Quicksilver Grail: Draw 1 card.', '水銀聖杯：抽 1 張牌。', controllerId);
+  },
+  'refracting-missile': ({ state, controllerId, stackItem, dealDamage, addLog }) => {
+    const player = state.players[controllerId];
+    const oppId = state.playerOrder.find((id) => id !== controllerId);
+    if (!player) return;
+    const fractalCount = player.field.filter(
+      (c) => /Fractal/i.test(c.name) || c.subtypes.includes('FRACTAL')
+    ).length;
+    const dmg = fractalCount + 1;
+    const targetId = stackItem.targetIds[0] ?? (oppId ? state.players[oppId]?.championInstanceId : undefined);
+    if (targetId) {
+      dealDamage(targetId, dmg, 'Refracting Missile');
+      addLog(
+        `Refracting Missile dealt ${dmg} damage (${fractalCount} Fractals + 1).`,
+        `Refracting Missile 造成了 ${dmg} 點傷害（場上 ${fractalCount} 張 Fractal + 1）！`,
+        controllerId
+      );
+    }
+  },
+  'shimmering-refraction': ({ state, source, controllerId, stackItem, dealDamage, drawIntoMemory, addLog }) => {
+    const player = state.players[controllerId];
+    const oppId = state.playerOrder.find((id) => id !== controllerId);
+    if (!player) return;
+    const phantasiaCount = player.field.filter((c) => c.types.includes('PHANTASIA')).length;
+    const targetId = stackItem.targetIds[0] ?? (oppId ? state.players[oppId]?.championInstanceId : undefined);
+    if (targetId) {
+      if (phantasiaCount > 0) {
+        dealDamage(targetId, phantasiaCount, 'Shimmering Refraction');
+      }
+      addLog(
+        `Shimmering Refraction dealt ${phantasiaCount} damage (${phantasiaCount} Phantasias).`,
+        `Shimmering Refraction 造成了 ${phantasiaCount} 點傷害（場上 ${phantasiaCount} 張幻象）！`,
+        controllerId
+      );
+    }
+    const champ = player.field.find((c) => c.instanceId === player.championInstanceId);
+    if ((source?.activatedFromMemory || stackItem.payload?.activatedFromMemory) && champ && /Diao Chan/i.test(champ.name)) {
+      drawIntoMemory(controllerId, 1);
+      addLog(
+        'Shimmering Refraction [Diao Chan Bonus]: activated from memory -> drew 1 card into memory.',
+        'Shimmering Refraction【貂蟬加成】：從記憶區施放，額外抽 1 張牌放入記憶區！',
+        controllerId
+      );
+    }
+  },
+  'frostsworn-paladin': ({ state, source, controllerId, openCardSelect, addLog }) => {
+    const player = state.players[controllerId];
+    if (!player) return;
+    const fmCards = player.graveyard.filter((c) => hasKeyword(c, 'Floating Memory'));
+    if (fmCards.length === 0) {
+      addLog(
+        'Frostsworn Paladin entered (no Floating Memory card in graveyard).',
+        'Frostsworn Paladin 進場（墓地無 Floating Memory 牌可放逐）。',
+        controllerId
+      );
+      return;
+    }
+    openCardSelect(
+      controllerId,
+      'frostsworn-paladin',
+      'Frostsworn Paladin',
+      fmCards,
+      0,
+      1,
+      { sourceInstanceId: source?.instanceId }
+    );
+  },
+  'fractal-of-insight': ({ source, controllerId, openChoice }) => {
+    openChoice(
+      controllerId,
+      'fractal-of-insight',
+      'Fractal of Insight',
+      '【進場時】是否橫置 Fractal of Insight 以窺視（Glimpse 2）？',
+      [
+        { id: 'yes', label: '是，橫置並 Glimpse 2' },
+        { id: 'no', label: '否，不橫置' },
+      ],
+      { sourceInstanceId: source?.instanceId }
+    );
+  },
+  'fractal-of-refreshment': ({ state, controllerId, openCardSelect, addLog }) => {
+    const player = state.players[controllerId];
+    if (!player) return;
+    const waterCards = player.memory.filter((c) =>
+      c.elements.some((e) => e.toUpperCase() === 'WATER')
+    );
+    if (waterCards.length === 0) {
+      addLog(
+        'Fractal of Refreshment entered (no Water cards in memory).',
+        'Fractal of Refreshment 進場（記憶區無水屬性牌）。',
+        controllerId
+      );
+      return;
+    }
+    openCardSelect(
+      controllerId,
+      'fractal-of-refreshment',
+      'Fractal of Refreshment',
+      waterCards,
+      0,
+      Math.min(3, waterCards.length)
+    );
+  },
+  'diao-chan-enchantress': ({ source, controllerId, addLog }) => {
+    if (source) {
+      source.counters['glimmer'] = (source.counters['glimmer'] ?? 0) + 2;
+      addLog(
+        'Diao Chan, Enchantress: put 2 glimmer counters on herself.',
+        'Diao Chan, Enchantress【進場時】：放置了 2 個 glimmer 指示物！',
+        controllerId
+      );
+    }
+  },
+  'acquiescing-rejection': ({ state, controllerId, openChoice, addLog }) => {
+    const targetItem = [...state.stack].reverse().find((it) => it.controllerId !== controllerId && it.kind === 'CARD');
+    if (!targetItem) {
+      addLog(
+        'Acquiescing Rejection resolved (no opposing card activation on stack).',
+        'Acquiescing Rejection 結算（堆疊上無對手的卡牌使用可反擊）。',
+        controllerId
+      );
+      return;
+    }
+    openChoice(
+      targetItem.controllerId,
+      'acquiescing-rejection-opp',
+      'Acquiescing Rejection（對手使用反擊）',
+      `對手使用了 Acquiescing Rejection 試圖反擊你的「${targetItem.nameZh || targetItem.name}」！\n是否讓對手抽 2 張牌以保住你的牌？`,
+      [
+        { id: 'let_draw', label: '讓對手抽 2 張牌（我的牌不被反擊）' },
+        { id: 'negate', label: '不讓對手抽牌（我的牌被反擊並放逐）' },
+      ],
+      { targetStackId: targetItem.id, casterId: controllerId }
+    );
+  },
+  'frostbind': ({ state, controllerId, openChoice, addLog }) => {
+    const targetItem = [...state.stack].reverse().find((it) => it.controllerId !== controllerId && it.kind === 'CARD');
+    if (!targetItem) {
+      addLog(
+        'Frostbind resolved (no opposing card activation on stack).',
+        'Frostbind 結算（堆疊上無對手的卡牌使用可反擊）。',
+        controllerId
+      );
+      return;
+    }
+    const targetPlayer = state.players[targetItem.controllerId];
+    const canPay = (targetPlayer?.hand.length ?? 0) >= 2;
+    openChoice(
+      targetItem.controllerId,
+      'frostbind-opp',
+      'Frostbind（對手使用反擊）',
+      `對手使用了 Frostbind 試圖反擊你的「${targetItem.nameZh || targetItem.name}」！\n是否從手牌放 2 張牌進記憶區支付 (2) 以保住你的牌？`,
+      [
+        ...(canPay ? [{ id: 'pay_2', label: '支付 (2)（從手牌隨機放 2 張進記憶區，不被反擊）' }] : []),
+        { id: 'negate', label: '不支付 (2)（我的牌被反擊並放逐）' },
+      ],
+      { targetStackId: targetItem.id, casterId: controllerId }
+    );
   },
 };
 
@@ -1222,6 +1407,8 @@ export function getTargetRequirement(
       .filter((line) => {
         const l = line.trim();
         if (!l) return false;
+        if (/^At the beginning of/i.test(l)) return false;
+        if (/^(?:\[[^\]]+\]\s*)*Negate target card activation/i.test(l)) return false;
         const colonIdx = l.indexOf(':');
         if (colonIdx > 0 && !/^(?:\[[^\]]+\]\s*)*On Enter/i.test(l)) {
           const costPart = l.slice(0, colonIdx);
@@ -1248,9 +1435,9 @@ export function getTargetRequirement(
   const allyOnly = !allyItemWeapon && /\btarget\s+(?:\w+\s+)?ally\b/i.test(text) && !/champion or ally/i.test(text);
   const championOnly = /\btarget\s+champion\b/i.test(text) && !/champion or ally/i.test(text);
   const nonChampionOnly = allyItemWeapon || /\btarget\s+non-champion\b/i.test(text);
-  const controllerFilter = /\btarget\b[^.\n]*\byou don't control\b|\bopposing\b/i.test(text)
+  const controllerFilter = /\btarget\b(?:\s+\w+){0,4}\s+(?:unit|ally|allies|champion|object|item|weapon|phantasia|domain)s?\s+you don't control\b|\bopposing\b/i.test(text)
     ? 'OPPONENT'
-    : /\btarget\b[^.\n]*\byou control\b/i.test(text)
+    : /\btarget\b(?:\s+\w+){0,4}\s+(?:unit|ally|allies|champion|object|item|weapon|phantasia|domain)s?\s+you control\b/i.test(text)
       ? 'SELF'
       : 'ANY';
 

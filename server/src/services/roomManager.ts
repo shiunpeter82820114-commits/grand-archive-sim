@@ -445,7 +445,8 @@ class RoomManager {
           String(action.cardInstanceId),
           (action.handCostIds as string[]) ?? [],
           (action.floatingGraveyardIds as string[]) ?? [],
-          (action.targetIds as string[]) ?? []
+          (action.targetIds as string[]) ?? [],
+          (action.reservableIds as string[]) ?? []
         );
         break;
       case 'MATERIALIZE':
@@ -474,7 +475,8 @@ class RoomManager {
           playerId,
           String(action.cardInstanceId),
           (action.targetIds as string[]) ?? [],
-          (action.handCostIds as string[]) ?? []
+          (action.handCostIds as string[]) ?? [],
+          (action.reservableIds as string[]) ?? []
         );
         break;
       case 'RESOLVE_DECK_VIEW':

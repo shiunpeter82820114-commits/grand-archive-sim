@@ -105,6 +105,8 @@ export interface CardInstance {
   abilityActivationCount?: number;
   returnAtNextEndPhase?: boolean;
   lockedCardName?: string;
+  imbued?: boolean;
+  activatedFromMemory?: boolean;
   damage: number;
   preventDamage?: number;
   powerMod: number;
