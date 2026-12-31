@@ -102,6 +102,8 @@ export interface CardInstance {
   ephemeral?: boolean;
   playableFromBanishment?: boolean;
   ignoreElementalRequirements?: boolean;
+  abilityActivationCount?: number;
+  returnAtNextEndPhase?: boolean;
   damage: number;
   preventDamage?: number;
   powerMod: number;

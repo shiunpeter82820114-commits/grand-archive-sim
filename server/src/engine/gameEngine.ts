@@ -1311,7 +1311,7 @@ export class GameEngine {
     }
 
     // Target validation (e.g. Byakko's Command requires Beast ally, Displace requires Ally)
-    const targetReq = getTargetRequirement(card.effect);
+    const targetReq = getTargetRequirement(card.effect, 'PLAY_CARD');
     if (targetReq.needsTarget) {
       const allFieldUnits = state.playerOrder.flatMap((pid) =>
         state.players[pid].field.map((u) => ({ u, pid }))
@@ -1625,6 +1625,31 @@ export class GameEngine {
     const ability = getActivatedAbility(card, player);
     if (!ability) return { ok: false, error: '此卡沒有可自動發動的主動能力。' };
 
+    const abTargetReq = getTargetRequirement(ability.effectClause, 'ACTIVATE_ABILITY');
+    if (abTargetReq.needsTarget) {
+      const allFieldUnits = state.playerOrder.flatMap((pid) =>
+        state.players[pid].field.map((u) => ({ u, pid }))
+      );
+      const isValidAbTarget = (u: CardInstance, pid: string) => {
+        if (/another target/i.test(ability.effectClause) && u.instanceId === card.instanceId) return false;
+        if (abTargetReq.allyOnly && !u.types.includes('ALLY')) return false;
+        if (abTargetReq.championOnly && !u.types.includes('CHAMPION')) return false;
+        if (abTargetReq.nonChampionOnly && u.types.includes('CHAMPION')) return false;
+        if (abTargetReq.requiredSubtype && !u.subtypes.includes(abTargetReq.requiredSubtype)) return false;
+        if (abTargetReq.controllerFilter === 'SELF' && pid !== playerId) return false;
+        if (abTargetReq.controllerFilter === 'OPPONENT' && pid === playerId) return false;
+        return true;
+      };
+      if (targetIds.length > 0) {
+        const tf = this.findCardAnywhere(state, targetIds[0]);
+        if (!tf || tf.zone !== 'field' || !isValidAbTarget(tf.card, tf.player.id)) {
+          return { ok: false, error: `選擇的目標不符合條件（需要：${abTargetReq.labelZh}）！` };
+        }
+      } else if (abTargetReq.required && allFieldUnits.some(({ u, pid }) => isValidAbTarget(u, pid))) {
+        return { ok: false, error: `此異能必須指定一個目標（${abTargetReq.labelZh}）！` };
+      }
+    }
+
     if (ability.requiredCounter) {
       const champ = player.field.find((c) => c.instanceId === player.championInstanceId);
       const have = champ?.counters[ability.requiredCounter.type] ?? 0;
@@ -1654,6 +1679,7 @@ export class GameEngine {
         player.banishment.push(card);
       }
     }
+    card.abilityActivationCount = (card.abilityActivationCount ?? 0) + 1;
 
     const stackItem: StackItem = {
       id: uuid(),
@@ -1960,6 +1986,26 @@ export class GameEngine {
           }
         }
         this.addLog(state, `${active.name}: End Phase.`, `${active.name}：結束階段。`, active.id);
+        // Return suppressed objects at the beginning of End Phase
+        for (const pid of state.playerOrder) {
+          const pl = state.players[pid];
+          for (let i = pl.banishment.length - 1; i >= 0; i--) {
+            if (pl.banishment[i].returnAtNextEndPhase) {
+              const [ret] = pl.banishment.splice(i, 1);
+              ret.returnAtNextEndPhase = false;
+              ret.rested = false;
+              ret.damage = 0;
+              ret.zone = 'field';
+              pl.field.push(ret);
+              this.addLog(
+                state,
+                `${ret.name} returned to field from Suppress.`,
+                `${ret.nameZh} 從壓制（Suppress）狀態返回戰場！`,
+                pid
+              );
+            }
+          }
+        }
         // Trigger: Fabled Azurite Fatestone ("[Guo Jia Bonus] At the beginning of your end phase, you may banish 1 card at random from memory. If you do, draw 1 card.")
         if (active.field.some((c) => c.slug === 'fabled-azurite-fatestone')) {
           const champ = active.field.find((c) => c.instanceId === active.championInstanceId);

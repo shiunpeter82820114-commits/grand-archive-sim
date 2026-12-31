@@ -460,17 +460,43 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
   const isMyPriority = !isSpectator && gameState.priorityPlayerId === playerId;
   const isMyTurn = gameState.activePlayerId === (me?.id ?? playerId);
 
-  const getCardTargetReq = (card: CardInstance) => {
-    const text = (card.effect ?? '').replace(/\*\*/g, '').replace(/\*(.*?)\*/g, '$1');
+  const getCardTargetReq = (card: CardInstance, mode: 'PLAY_CARD' | 'ACTIVATE_ABILITY' = 'PLAY_CARD') => {
+    let text = (card.effect ?? '').replace(/\*\*/g, '').replace(/\*(.*?)\*/g, '$1');
+    if (mode === 'PLAY_CARD') {
+      text = text
+        .split(/\n+/)
+        .filter((line) => {
+          const l = line.trim();
+          if (!l) return false;
+          const colonIdx = l.indexOf(':');
+          if (colonIdx > 0 && !/^(?:\[[^\]]+\]\s*)*On Enter/i.test(l)) {
+            const costPart = l.slice(0, colonIdx);
+            if (/\[REST\]|\bRest\b|\bBanish\b|\(\d+\)|\(X\)/i.test(costPart)) return false;
+          }
+          return true;
+        })
+        .join('\n');
+    } else {
+      const abLine = text.split(/\n+/).find((line) => {
+        const l = line.trim();
+        const colonIdx = l.indexOf(':');
+        if (colonIdx <= 0 || /^(?:\[[^\]]+\]\s*)*On Enter/i.test(l)) return false;
+        const costPart = l.slice(0, colonIdx);
+        return /\[REST\]|\bRest\b|\bBanish\b|\(\d+\)|\(X\)/i.test(costPart);
+      });
+      text = abLine ?? text;
+    }
     if (!/\btarget\b/i.test(text) || /\bnegate target\b/i.test(text)) {
       return { needsTarget: false, required: false, labelZh: '', candidates: [] as Array<{ u: CardInstance; side: string }> };
     }
     const optional = /up to one target|you may/i.test(text);
+    const another = /\banother target\b/i.test(text);
     const subMatch = text.match(/target\s+(?!opposing\b|attacking\b)(\w+)\s+ally\b/i);
     const reqSubtype = subMatch ? subMatch[1].toUpperCase() : undefined;
-    const allyOnly = /\btarget\s+(?:\w+\s+)?ally\b/i.test(text) && !/champion or ally/i.test(text);
+    const allyItemWeapon = /target\s+ally,\s*item,\s*or\s*weapon/i.test(text);
+    const allyOnly = !allyItemWeapon && /\btarget\s+(?:\w+\s+)?ally\b/i.test(text) && !/champion or ally/i.test(text);
     const champOnly = /\btarget\s+champion\b/i.test(text) && !/champion or ally/i.test(text);
-    const nonChamp = /\btarget\s+non-champion\b/i.test(text);
+    const nonChamp = allyItemWeapon || /\btarget\s+non-champion\b/i.test(text);
     const ctrl = /you control\b/i.test(text)
       ? 'SELF'
       : /you don't control|opposing\b/i.test(text)
@@ -481,6 +507,7 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
       ...(opp && ctrl !== 'SELF' ? opp.field.map((u) => ({ u, side: '對手' })) : []),
       ...(me && ctrl !== 'OPPONENT' ? me.field.map((u) => ({ u, side: '我方' })) : []),
     ].filter(({ u }) => {
+      if (another && u.instanceId === card.instanceId) return false;
       if (allyOnly && !u.types.includes('ALLY')) return false;
       if (champOnly && !u.types.includes('CHAMPION')) return false;
       if (nonChamp && u.types.includes('CHAMPION')) return false;
@@ -633,6 +660,12 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
       const numMatch = costPart.match(/\((\d+)\)/);
       if (!hasRest && !hasBanish && !numMatch) continue;
       let cost = numMatch ? parseInt(numMatch[1], 10) : 0;
+      const firstTime = effectPart.match(
+        /This ability costs \((\d+)\) less to activate the first time you activate it/i
+      );
+      if (firstTime && (unit.abilityActivationCount ?? 0) === 0) {
+        cost = Math.max(0, cost - parseInt(firstTime[1], 10));
+      }
       const perMat = effectPart.match(
         /This ability costs \((\d+)\) less to activate for each card you['’]ve materialized this turn/i
       );
@@ -810,7 +843,8 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
                   <button
                     onClick={(e) => {
                       e.stopPropagation();
-                      if (actCost === 0) {
+                      const needsAbTarget = getCardTargetReq(unit, 'ACTIVATE_ABILITY').needsTarget;
+                      if (actCost === 0 && !needsAbTarget) {
                         setHoveredCard(null);
                         sendAction({ type: 'ACTIVATE_ABILITY', cardInstanceId: unit.instanceId });
                       } else {
@@ -1666,7 +1700,10 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
             {/* Visual Target Selection (strictly filtered by card's target requirements) */}
             {pendingPlay.mode !== 'MATERIALIZE' &&
               (() => {
-                const req = getCardTargetReq(pendingPlay.card);
+                const req = getCardTargetReq(
+                  pendingPlay.card,
+                  pendingPlay.mode === 'ACTIVATE_ABILITY' ? 'ACTIVATE_ABILITY' : 'PLAY_CARD'
+                );
                 if (!req.needsTarget) return null;
                 return (
                   <div className="space-y-2">
@@ -1755,7 +1792,10 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
                     : selectedHandCostIds.length < pendingPlay.requiredCost) ||
                   (pendingPlay.mode !== 'MATERIALIZE' &&
                     (() => {
-                      const req = getCardTargetReq(pendingPlay.card);
+                      const req = getCardTargetReq(
+                        pendingPlay.card,
+                        pendingPlay.mode === 'ACTIVATE_ABILITY' ? 'ACTIVATE_ABILITY' : 'PLAY_CARD'
+                      );
                       return req.needsTarget && req.required && req.candidates.length > 0 && !selectedTargetId;
                     })())
                 }

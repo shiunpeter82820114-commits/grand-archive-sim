@@ -299,6 +299,14 @@ export function getActivatedAbility(card: CardInstance, player?: PlayerState): P
 
     let reserveCost = numCostMatch ? parseInt(numCostMatch[1], 10) : 0;
 
+    // Apply "This ability costs (X) less to activate the first time you activate it."
+    const firstTimeMatch = effectClause.match(
+      /This ability costs \((\d+)\) less to activate the first time you activate it/i
+    );
+    if (firstTimeMatch && (card.abilityActivationCount ?? 0) === 0) {
+      reserveCost = Math.max(0, reserveCost - parseInt(firstTimeMatch[1], 10));
+    }
+
     // Apply "This ability costs (X) less to activate for each card you've materialized this turn."
     if (player) {
       const perMatMatch = effectClause.match(
@@ -1074,11 +1082,22 @@ export function resolveEffectClause(rawClause: string, ctx: EffectContext, skipY
       resolvedAny = true;
     }
   }
-  if (/\b(becomes distant|becomes fostered|gains? stealth|gains? spellshroud|suppress)\b/i.test(clause)) {
-    const targetId = stackItem.targetIds[0] ?? state.players[controllerId]?.championInstanceId;
-    if (targetId && /suppress/i.test(clause)) {
-      ctx.restUnit(targetId, true);
+  if (/\bsuppress\b/i.test(clause) && stackItem.targetIds[0]) {
+    const tid = stackItem.targetIds[0];
+    const target = state.playerOrder.flatMap((pid) => state.players[pid].field).find((c) => c.instanceId === tid);
+    if (target && !target.types.includes('CHAMPION')) {
+      ctx.destroyOrBanish(tid, 'banishment');
+      target.returnAtNextEndPhase = true;
+      ctx.addLog(
+        `${stackItem.name}: suppressed ${target.name} (returns at beginning of next End Phase).`,
+        `${stackItem.nameZh}：壓制（Suppress）了 ${target.nameZh}，將於下個結束階段開始時返回場上。`,
+        controllerId
+      );
+      resolvedAny = true;
     }
+  }
+  if (/\b(becomes distant|becomes fostered|gains? stealth|gains? spellshroud)\b/i.test(clause)) {
+    const targetId = stackItem.targetIds[0] ?? state.players[controllerId]?.championInstanceId;
     ctx.addLog(
       `${stackItem.name}: applied status/keyword effect.`,
       `${stackItem.nameZh}：已套用狀態／關鍵字效果。`,
@@ -1163,8 +1182,27 @@ export interface TargetRequirement {
   labelZh: string;
 }
 
-export function getTargetRequirement(effectText: string | null | undefined): TargetRequirement {
-  const text = stripMarkdown(effectText ?? '');
+export function getTargetRequirement(
+  effectText: string | null | undefined,
+  mode: 'PLAY_CARD' | 'ACTIVATE_ABILITY' = 'PLAY_CARD'
+): TargetRequirement {
+  let text = stripMarkdown(effectText ?? '');
+  if (mode === 'PLAY_CARD') {
+    // Exclude activated ability lines like "(3): ..." or "[REST]: ..." when playing a permanent onto the field
+    text = text
+      .split(/\n+/)
+      .filter((line) => {
+        const l = line.trim();
+        if (!l) return false;
+        const colonIdx = l.indexOf(':');
+        if (colonIdx > 0 && !/^(?:\[[^\]]+\]\s*)*On Enter/i.test(l)) {
+          const costPart = l.slice(0, colonIdx);
+          if (/\[REST\]|\bRest\b|\bBanish\b|\(\d+\)|\(X\)/i.test(costPart)) return false;
+        }
+        return true;
+      })
+      .join('\n');
+  }
   if (!/\btarget\b/i.test(text) || /\bnegate target\b/i.test(text)) {
     return {
       needsTarget: false,
@@ -1178,9 +1216,10 @@ export function getTargetRequirement(effectText: string | null | undefined): Tar
   const optional = /up to one target|you may/i.test(text);
   const subAllyMatch = text.match(/target\s+(?!opposing\b|attacking\b)(\w+)\s+ally\b/i);
   const requiredSubtype = subAllyMatch ? subAllyMatch[1].toUpperCase() : undefined;
-  const allyOnly = /\btarget\s+(?:\w+\s+)?ally\b/i.test(text) && !/champion or ally/i.test(text);
+  const allyItemWeapon = /target\s+ally,\s*item,\s*or\s*weapon/i.test(text);
+  const allyOnly = !allyItemWeapon && /\btarget\s+(?:\w+\s+)?ally\b/i.test(text) && !/champion or ally/i.test(text);
   const championOnly = /\btarget\s+champion\b/i.test(text) && !/champion or ally/i.test(text);
-  const nonChampionOnly = /\btarget\s+non-champion\b/i.test(text);
+  const nonChampionOnly = allyItemWeapon || /\btarget\s+non-champion\b/i.test(text);
   const controllerFilter = /you control\b/i.test(text)
     ? 'SELF'
     : /you don't control|opposing\b/i.test(text)
