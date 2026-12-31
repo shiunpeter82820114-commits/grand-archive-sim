@@ -68,7 +68,23 @@ function shuffle<T>(arr: T[]): T[] {
   return copy;
 }
 
-function createInstance(card: CardData, ownerId: string, zone: ZoneName): CardInstance {
+function getHighestRarityImageUrl(card: CardData): string {
+  const editions = (card.editions ?? []).filter((e) => Boolean(e.imageUrl));
+  if (editions.length === 0) return card.imageUrl;
+  const sorted = [...editions].sort((a, b) => {
+    if ((b.rarity ?? 0) !== (a.rarity ?? 0)) return (b.rarity ?? 0) - (a.rarity ?? 0);
+    // Prefer non-default / alt-art editions on rarity tie
+    return (a.isDefault ? 1 : 0) - (b.isDefault ? 1 : 0);
+  });
+  return sorted[0]?.imageUrl || card.imageUrl;
+}
+
+function createInstance(
+  card: CardData,
+  ownerId: string,
+  zone: ZoneName,
+  useHighestRarity = false
+): CardInstance {
   return {
     instanceId: uuid(),
     slug: card.slug,
@@ -87,7 +103,7 @@ function createInstance(card: CardData, ownerId: string, zone: ZoneName): CardIn
     speed: card.speed,
     effect: card.effectRaw ?? card.effect,
     effectZh: card.translation?.effectZh ?? card.effectRaw ?? card.effect ?? '（無效果）',
-    imageUrl: card.imageUrl,
+    imageUrl: useHighestRarity ? getHighestRarityImageUrl(card) : card.imageUrl,
     ownerId,
     controllerId: ownerId,
     zone,
@@ -112,12 +128,13 @@ export class GameEngine {
     const playerOrder = playersInput.map((p) => p.id);
 
     for (const pInput of playersInput) {
+      const useHighArt = Boolean(pInput.deck.isStarter);
       const mainDeck: CardInstance[] = [];
       for (const entry of pInput.deck.mainDeck) {
         const card = cardLookup(entry.slug);
         if (!card) continue;
         for (let i = 0; i < entry.count; i++) {
-          mainDeck.push(createInstance(card, pInput.id, 'mainDeck'));
+          mainDeck.push(createInstance(card, pInput.id, 'mainDeck', useHighArt));
         }
       }
 
@@ -126,7 +143,7 @@ export class GameEngine {
         const card = cardLookup(entry.slug);
         if (!card) continue;
         for (let i = 0; i < entry.count; i++) {
-          materialDeck.push(createInstance(card, pInput.id, 'materialDeck'));
+          materialDeck.push(createInstance(card, pInput.id, 'materialDeck', useHighArt));
         }
       }
 
