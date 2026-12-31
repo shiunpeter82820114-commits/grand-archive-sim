@@ -1107,7 +1107,11 @@ export class GameEngine {
     // Official GA Rule: Immortality objects cannot be destroyed or sent to Graveyard from the field
     if (toZone === 'graveyard' && found.zone === 'field' && hasKeyword(found.card, 'Immortality')) return;
     // Official GA Rule: If an ephemeral object would leave the field, banish it instead
-    const finalZone = found.zone === 'field' && found.card.ephemeral ? 'banishment' : toZone;
+    let finalZone: ZoneName = found.zone === 'field' && found.card.ephemeral ? 'banishment' : toZone;
+    // Official Renewable ruling: If a Renewable object would be banished from field, put it into owner's Material Deck instead
+    if (finalZone === 'banishment' && found.zone === 'field' && hasKeyword(found.card, 'Renewable')) {
+      finalZone = 'materialDeck';
+    }
     found.player[found.zone].splice(found.index, 1);
     found.card.zone = finalZone;
     found.card.ephemeral = false;
@@ -1251,6 +1255,10 @@ export class GameEngine {
     if (state.winnerId) return { ok: false, error: 'Game is already finished.' };
     if (state.priorityPlayerId !== playerId) {
       return { ok: false, error: '目前不是你的響應時機 (Opportunity)。' };
+    }
+    const topStack = state.stack[state.stack.length - 1];
+    if (topStack?.cardSnapshot && hasKeyword(topStack.cardSnapshot, 'Interdiction')) {
+      return { ok: false, error: '堆疊頂端卡牌具有「Interdiction」，所有玩家無法回應！請讓過結算。' };
     }
 
     const player = state.players[playerId];
@@ -1487,6 +1495,18 @@ export class GameEngine {
     if (!attacker || attacker.rested) {
       return { ok: false, error: '攻擊者必須在場上且處於甦醒狀態。' };
     }
+    // Official Pride N ruling: Ally won't obey unless Champion level >= N (unless Beast + Byakko)
+    const prideMatch = (attacker.effect ?? '').match(/\bPride (\d+)\b/i);
+    if (prideMatch && attacker.types.includes('ALLY')) {
+      const reqLv = parseInt(prideMatch[1], 10);
+      const champ = player.field.find((c) => c.instanceId === player.championInstanceId);
+      const byakkoRemoves =
+        attacker.subtypes.includes('BEAST') &&
+        player.field.some((f) => f.slug === 'fabled-emerald-fatestone' || f.slug === 'byakko-white-tiger');
+      if (!byakkoRemoves && (champ?.level ?? 0) < reqLv) {
+        return { ok: false, error: `${attacker.nameZh} 擁有「Pride ${reqLv}」，英雄需達到 Lv.${reqLv} 才會服從攻擊！` };
+      }
+    }
 
     const opponentId = state.playerOrder.find((id) => id !== playerId);
     if (!opponentId) return { ok: false, error: 'No opponent.' };
@@ -1575,6 +1595,10 @@ export class GameEngine {
     if (state.winnerId) return { ok: false, error: 'Game is already finished.' };
     if (state.priorityPlayerId !== playerId) {
       return { ok: false, error: '目前不是你的響應時機 (Opportunity)。' };
+    }
+    const topStack = state.stack[state.stack.length - 1];
+    if (topStack?.cardSnapshot && hasKeyword(topStack.cardSnapshot, 'Interdiction')) {
+      return { ok: false, error: '堆疊頂端卡牌具有「Interdiction」，所有玩家無法回應！請讓過結算。' };
     }
     const player = state.players[playerId];
     const idx = player.field.findIndex((c) => c.instanceId === cardInstanceId);
@@ -1707,6 +1731,9 @@ export class GameEngine {
       if (hasKeyword(card, 'Hindered')) {
         card.rested = true;
       }
+      if (hasKeyword(card, 'Bulwark')) {
+        card.counters['bulwark'] = (card.counters['bulwark'] ?? 0) + 1;
+      }
       if (card.types.includes('CHAMPION')) {
         const oldChampIdx = controller.field.findIndex(
           (c) => c.instanceId === controller.championInstanceId
@@ -1761,6 +1788,7 @@ export class GameEngine {
 
       if (staysOnField) {
         if (hasKeyword(card, 'Hindered')) card.rested = true;
+        if (hasKeyword(card, 'Bulwark')) card.counters['bulwark'] = (card.counters['bulwark'] ?? 0) + 1;
         card.zone = 'field';
         controller.field.push(card);
       } else {
@@ -1882,7 +1910,9 @@ export class GameEngine {
               defender.types.includes('ALLY') &&
               (!defender.rested || hasKeyword(defender, 'Steadfast'))
             ) {
-              this.dealDamage(state, attacker.instanceId, defPower, defender.name);
+              const retortMatch = (defender.effect ?? '').match(/\bRetort (\d+)\b/i);
+              const retortBonus = retortMatch ? parseInt(retortMatch[1], 10) : 0;
+              this.dealDamage(state, attacker.instanceId, defPower + retortBonus, defender.name);
             }
           }
         }
