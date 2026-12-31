@@ -1638,6 +1638,10 @@ export class GameEngine {
     if (state.priorityPlayerId !== playerId) {
       return { ok: false, error: 'Not your priority.' };
     }
+    const curPlayer = state.players[playerId];
+    if (curPlayer?.pendingChoice || curPlayer?.pendingDeckView) {
+      return { ok: false, error: '請先完成目前的選擇視窗，再繼續讓過！' };
+    }
 
     state.consecutivePasses += 1;
     const otherPlayerId = state.playerOrder.find((id) => id !== playerId) ?? playerId;
@@ -1870,23 +1874,29 @@ export class GameEngine {
         }
         this.addLog(state, `${active.name}: End Phase.`, `${active.name}：結束階段。`, active.id);
         // Trigger: Fabled Azurite Fatestone ("[Guo Jia Bonus] At the beginning of your end phase, you may banish 1 card at random from memory. If you do, draw 1 card.")
-        if (
-          active.field.some((c) => c.slug === 'fabled-azurite-fatestone') &&
-          active.memory.length > 0
-        ) {
+        if (active.field.some((c) => c.slug === 'fabled-azurite-fatestone')) {
           const champ = active.field.find((c) => c.instanceId === active.championInstanceId);
           if (champ && /Guo Jia/i.test(champ.name)) {
-            this.openChoice(
-              state,
-              active.id,
-              'fabled-azurite-fatestone-end',
-              'Fabled Azurite Fatestone',
-              '【結束階段】是否從記憶區隨機放逐 1 張牌並抽 1 張牌？',
-              [
-                { id: 'yes', label: '是，從記憶區隨機放逐 1 張並抽 1 張牌' },
-                { id: 'no', label: '否，跳過此效果' },
-              ]
-            );
+            if (active.memory.length > 0) {
+              this.openChoice(
+                state,
+                active.id,
+                'fabled-azurite-fatestone-end',
+                'Fabled Azurite Fatestone',
+                '【結束階段】是否從記憶區隨機放逐 1 張牌並抽 1 張牌？（放逐記憶區牌同時會放置 1 個 quest 指示物）',
+                [
+                  { id: 'yes', label: '是，從記憶區隨機放逐 1 張並抽 1 張牌' },
+                  { id: 'no', label: '否，跳過此效果' },
+                ]
+              );
+            } else {
+              this.addLog(
+                state,
+                'Fabled Azurite Fatestone (End Phase): Memory is empty.',
+                'Fabled Azurite Fatestone【結束階段】：記憶區目前沒有牌，未觸發放逐抽牌。',
+                active.id
+              );
+            }
           }
         }
         // Official Vigor ruling: Units with Vigor wake up at the beginning of your End Phase
