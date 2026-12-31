@@ -104,6 +104,7 @@ export interface CardInstance {
   ignoreElementalRequirements?: boolean;
   abilityActivationCount?: number;
   returnAtNextEndPhase?: boolean;
+  lockedCardName?: string;
   damage: number;
   preventDamage?: number;
   powerMod: number;

@@ -1293,6 +1293,19 @@ export class GameEngine {
     if (cardIdx < 0) return { ok: false, error: 'Card not in hand.' };
 
     const card = fromZone === 'hand' ? player.hand[cardIdx] : player.banishment[cardIdx];
+
+    // Check Dream Fairy / opposing name-lock effects
+    for (const pid of state.playerOrder) {
+      if (pid === playerId) continue;
+      const locker = state.players[pid]?.field.find((f) => f.lockedCardName === card.name);
+      if (locker) {
+        return {
+          ok: false,
+          error: `對手場上的「${locker.nameZh || locker.name}」封鎖了「${card.nameZh || card.name}」，目前無法使用！`,
+        };
+      }
+    }
+
     const elCheck = hasEnabledElements(player, card);
     if (!elCheck.ok) {
       return {

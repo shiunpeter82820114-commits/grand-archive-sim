@@ -96,7 +96,9 @@ function stripMarkdown(text: string): string {
 
 export function hasKeyword(card: Pick<CardInstance, 'effect'>, keyword: string): boolean {
   if (!card.effect) return false;
-  return new RegExp(`\\b${keyword}\\b`, 'i').test(stripMarkdown(card.effect));
+  // Strip parenthetical reminder text e.g. "(unless permitted by true sight)" so it doesn't cause false keyword matches
+  const withoutReminder = stripMarkdown(card.effect).replace(/\([^)]*\)/g, ' ');
+  return new RegExp(`\\b${keyword}\\b`, 'i').test(withoutReminder);
 }
 
 export function matchesClassBonus(player: PlayerState, card: Pick<CardInstance, 'classes'>): boolean {
@@ -571,6 +573,32 @@ const CUSTOM_EFFECTS: Record<string, EffectHandler> = {
     } else {
       openDeckView(controllerId, 2, 'CHOOSE_ONE_MEMORY', 'Rictus Tiding', 0);
     }
+  },
+  'dream-fairy': ({ state, source, controllerId, stackItem, destroyOrBanish, addLog }) => {
+    const tid = stackItem.targetIds[0];
+    if (!tid) {
+      addLog('Dream Fairy entered (no opposing ally targeted).', 'Dream Fairy 進場（未指定對手盟友目標）。', controllerId);
+      return;
+    }
+    const target = state.playerOrder
+      .filter((pid) => pid !== controllerId)
+      .flatMap((pid) => state.players[pid].field)
+      .find((c) => c.instanceId === tid && c.types.includes('ALLY'));
+    if (!target) {
+      addLog('Dream Fairy: target ally no longer on opposing field.', 'Dream Fairy：目標盟友已不在對手場上。', controllerId);
+      return;
+    }
+    const lockedName = target.name;
+    const lockedNameZh = target.nameZh || target.name;
+    destroyOrBanish(target.instanceId, 'memory');
+    if (source) {
+      source.lockedCardName = lockedName;
+    }
+    addLog(
+      `Dream Fairy returned ${lockedName} to owner's memory; opponents can't activate cards named ${lockedName}.`,
+      `Dream Fairy【進場時】將 ${lockedNameZh} 返回記憶區！只要你控制 Dream Fairy，對手就不能使用「${lockedNameZh}」！`,
+      controllerId
+    );
   },
   'displace': ({ state, controllerId, stackItem, addLog }) => {
     const tid = stackItem.targetIds[0];
@@ -1220,10 +1248,10 @@ export function getTargetRequirement(
   const allyOnly = !allyItemWeapon && /\btarget\s+(?:\w+\s+)?ally\b/i.test(text) && !/champion or ally/i.test(text);
   const championOnly = /\btarget\s+champion\b/i.test(text) && !/champion or ally/i.test(text);
   const nonChampionOnly = allyItemWeapon || /\btarget\s+non-champion\b/i.test(text);
-  const controllerFilter = /you control\b/i.test(text)
-    ? 'SELF'
-    : /you don't control|opposing\b/i.test(text)
-      ? 'OPPONENT'
+  const controllerFilter = /\btarget\b[^.\n]*\byou don't control\b|\bopposing\b/i.test(text)
+    ? 'OPPONENT'
+    : /\btarget\b[^.\n]*\byou control\b/i.test(text)
+      ? 'SELF'
       : 'ANY';
 
   let labelZh = '場上單位';

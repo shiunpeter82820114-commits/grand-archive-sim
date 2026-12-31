@@ -497,10 +497,10 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
     const allyOnly = !allyItemWeapon && /\btarget\s+(?:\w+\s+)?ally\b/i.test(text) && !/champion or ally/i.test(text);
     const champOnly = /\btarget\s+champion\b/i.test(text) && !/champion or ally/i.test(text);
     const nonChamp = allyItemWeapon || /\btarget\s+non-champion\b/i.test(text);
-    const ctrl = /you control\b/i.test(text)
-      ? 'SELF'
-      : /you don't control|opposing\b/i.test(text)
-        ? 'OPPONENT'
+    const ctrl = /\btarget\b[^.\n]*\byou don't control\b|\bopposing\b/i.test(text)
+      ? 'OPPONENT'
+      : /\btarget\b[^.\n]*\byou control\b/i.test(text)
+        ? 'SELF'
         : 'ANY';
 
     const pool = [
@@ -772,7 +772,50 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
               Ephemeral
             </span>
           )}
+          {(() => {
+            const kwText = (unit.effect ?? '').replace(/\*\*/g, '').replace(/\*(.*?)\*/g, '$1').replace(/\([^)]*\)/g, ' ');
+            const isStealth = /\bStealth\b/i.test(kwText);
+            const isTaunt = /\bTaunt\b/i.test(kwText);
+            const isIntercept = /\bIntercept\b/i.test(kwText);
+            const isShroud = /\b(?:Spellshroud|Omnishroud)\b/i.test(kwText);
+            const isTrueSight = /\bTrue Sight\b/i.test(kwText);
+            if (!isStealth && !isTaunt && !isIntercept && !isShroud && !isTrueSight) return null;
+            return (
+              <div className="absolute bottom-1 right-1 flex flex-wrap justify-end gap-0.5">
+                {isStealth && (
+                  <span className="rounded bg-indigo-600/95 px-1 py-0.5 text-[9px] font-bold text-white shadow ring-1 ring-indigo-300/60">
+                    🕶️ 潛行
+                  </span>
+                )}
+                {isTaunt && (
+                  <span className="rounded bg-amber-600/95 px-1 py-0.5 text-[9px] font-bold text-white shadow">
+                    🛡️ 嘲諷
+                  </span>
+                )}
+                {isIntercept && (
+                  <span className="rounded bg-sky-600/95 px-1 py-0.5 text-[9px] font-bold text-white shadow">
+                    ⚔️ 攔截
+                  </span>
+                )}
+                {isShroud && (
+                  <span className="rounded bg-teal-600/95 px-1 py-0.5 text-[9px] font-bold text-white shadow">
+                    ✨ 護罩
+                  </span>
+                )}
+                {isTrueSight && (
+                  <span className="rounded bg-emerald-600/95 px-1 py-0.5 text-[9px] font-bold text-white shadow">
+                    👁️ 真視
+                  </span>
+                )}
+              </div>
+            );
+          })()}
         </div>
+        {unit.lockedCardName && (
+          <div className="border-t border-rose-500/40 bg-rose-950/80 px-1 py-0.5 text-[9px] font-bold text-rose-200 truncate">
+            🔒 封鎖：{unit.lockedCardName}
+          </div>
+        )}
         {/* Prominent Counter Badges */}
         {Object.entries(unit.counters ?? {}).some(([, cnt]) => cnt > 0) && (
           <div className="flex flex-wrap gap-1 border-t border-slate-800 bg-slate-900/95 px-1 py-1">
