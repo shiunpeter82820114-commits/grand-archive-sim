@@ -810,7 +810,7 @@ export function resolveEffectClause(rawClause: string, ctx: EffectContext, skipY
     }
     resolvedAny = true;
   } else {
-    const dmgMatch = clause.match(/deal (\d+) damage/i);
+    const dmgMatch = clause.match(/deal (\d+) (?:unpreventable )?damage/i);
     if (dmgMatch) {
       const dmg = parseInt(dmgMatch[1], 10);
       const targetId =
@@ -1323,6 +1323,10 @@ export function resolveAutomaticEffect(ctx: EffectContext): boolean {
       if (/^(?:On Attack|On Death|On Hit|On Leave)\s*:/i.test(l)) return false;
       if (/^At the beginning of/i.test(l)) return false;
       if (/^You may activate this card from your material deck/i.test(l)) return false;
+      if (/^(?:\[[^\]]+\]\s*)*(?:This card costs|Champion cards you materialize cost)/i.test(l)) return false;
+      if (/^(?:Fast Activation|Hindered|Vigor|Taunt|Intercept|Stealth|True Sight|Spellshroud|Omnishroud|Immortality|Steadfast|Bulwark|Renewable|Floating Memory|Efficiency|Pride \d+|Ranged \d+|Retort \d+|Cleave|Unblockable|Divine Relic|[\w\s']+ Lineage)(?:\s*\([^)]*\))?(?:,\s*(?:Fast Activation|Hindered|Vigor|Taunt|Intercept|Stealth|True Sight|Spellshroud|Omnishroud|Immortality|Steadfast|Bulwark|Renewable|Floating Memory|Efficiency|Pride \d+|Ranged \d+|Retort \d+|Cleave|Unblockable|Divine Relic)(?:\s*\([^)]*\))?)*\.?$/i.test(l)) {
+        return false;
+      }
       const colonIdx = l.indexOf(':');
       if (colonIdx > 0 && !/^On Enter/i.test(l)) {
         const costPart = l.slice(0, colonIdx);
