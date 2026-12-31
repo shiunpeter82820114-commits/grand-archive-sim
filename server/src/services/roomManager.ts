@@ -22,6 +22,7 @@ export interface Room {
   status: 'WAITING' | 'PLAYING' | 'FINISHED';
   createdAt: string;
   seats: RoomSeat[];
+  spectators: Set<string>;
   gameState: GameState | null;
   history?: Array<{ actorId: string; turnNumber: number; state: GameState }>;
   sockets: Map<string, WebSocket>; // playerId -> ws
@@ -128,6 +129,7 @@ class RoomManager {
       hasPassword: Boolean(r.password),
       playerCount: r.seats.length,
       maxPlayers: 2,
+      spectatorCount: r.spectators.size,
       status: r.status,
       createdAt: r.createdAt,
     }));
@@ -149,12 +151,30 @@ class RoomManager {
           deck: STARTER_DECKS[0],
         },
       ],
+      spectators: new Set(),
       gameState: null,
       sockets: new Map(),
     };
     this.rooms.set(id, room);
     this.broadcastLobby();
     return room;
+  }
+
+  spectateRoom(
+    roomId: string,
+    viewerId: string,
+    password?: string
+  ): { ok: boolean; room?: Room; error?: string } {
+    const room = this.getRoom(roomId);
+    if (!room) return { ok: false, error: '找不到該對戰房間。' };
+    if (room.password && room.password !== password) {
+      return { ok: false, error: '房間密碼錯誤。' };
+    }
+    if (!room.seats.some((s) => s.playerId === viewerId)) {
+      room.spectators.add(viewerId);
+      this.broadcastLobby();
+    }
+    return { ok: true, room };
   }
 
   getRoom(roomId: string): Room | undefined {
@@ -325,6 +345,9 @@ class RoomManager {
   handleGameAction(roomId: string, playerId: string, action: Record<string, unknown>): { ok: boolean; error?: string } {
     const room = this.getRoom(roomId);
     if (!room || !room.gameState) return { ok: false, error: 'Game not active.' };
+    if (!room.seats.some((s) => s.playerId === playerId)) {
+      return { ok: false, error: '觀戰模式下僅供觀看，無法操作對局。' };
+    }
 
     const state = room.gameState;
 

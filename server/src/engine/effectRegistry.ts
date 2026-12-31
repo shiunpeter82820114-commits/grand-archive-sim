@@ -5,26 +5,28 @@ import type { CardData, CardInstance, GameState, PlayerState, StackItem } from '
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DATA_DIR = path.resolve(__dirname, '../../data');
-let cachedTokenMap: Map<string, CardData> | null = null;
+let cachedAllCardsMap: Map<string, CardData> | null = null;
 
-function getTokenCardData(slug: string): CardData | null {
-  if (!cachedTokenMap) {
-    cachedTokenMap = new Map();
+export function getCardDataFromCache(slug: string): CardData | null {
+  if (!cachedAllCardsMap) {
+    cachedAllCardsMap = new Map();
     try {
       const p = path.join(DATA_DIR, 'cards-cache.json');
       if (fs.existsSync(p)) {
         const list = JSON.parse(fs.readFileSync(p, 'utf8')) as CardData[];
         for (const c of list) {
-          if (c.types?.includes('TOKEN') || c.slug === 'powercell') {
-            cachedTokenMap.set(c.slug, c);
-          }
+          cachedAllCardsMap.set(c.slug, c);
         }
       }
     } catch {
       // ignore
     }
   }
-  return cachedTokenMap.get(slug) ?? null;
+  return cachedAllCardsMap.get(slug) ?? null;
+}
+
+function getTokenCardData(slug: string): CardData | null {
+  return getCardDataFromCache(slug);
 }
 
 export interface EffectContext {
@@ -141,8 +143,11 @@ export function getEnabledElements(player: PlayerState): Set<string> {
 
 export function hasEnabledElements(
   player: PlayerState,
-  card: Pick<CardInstance, 'elements' | 'effect'>
+  card: Pick<CardInstance, 'elements' | 'effect'> & { ignoreElementalRequirements?: boolean }
 ): { ok: boolean; missing: string[] } {
+  if (card.ignoreElementalRequirements) {
+    return { ok: true, missing: [] };
+  }
   const text = stripMarkdown(card.effect ?? '');
   if (/ignore this card['’]s elemental requirements/i.test(text)) {
     // e.g. Harness Lightning / Seiryuu's Command: if controlling an arcane Shenju ally
@@ -526,19 +531,21 @@ const CUSTOM_EFFECTS: Record<string, EffectHandler> = {
       if (champ) champ.counters['enlighten'] = (champ.counters['enlighten'] ?? 0) + 1;
     }
   },
-  'harness-lightning': ({ state, controllerId, stackItem, buffUnit, addLog }) => {
-    const tid = stackItem.targetIds[0];
-    if (tid) {
-      buffUnit(tid, 4, 0);
-    } else {
-      const champ = state.players[controllerId]?.field.find(
-        (c) => c.instanceId === state.players[controllerId]?.championInstanceId
-      );
-      if (champ) {
-        champ.counters['empower'] = (champ.counters['empower'] ?? 0) + 4;
-        addLog('Harness Lightning: Empower 4.', 'Harness Lightning：獲得 Empower 4。', controllerId);
+  'harness-lightning': ({ controllerId, stackItem, openChoice }) => {
+    openChoice(
+      controllerId,
+      'harness-lightning',
+      'Harness Lightning',
+      '請選擇一項效果（結算後放逐 Harness Lightning）：',
+      [
+        { id: 'empower', label: '獲得 Empower 4，然後放逐 Harness Lightning' },
+        { id: 'buff_ally', label: '目標盟友直到回合結束 +4 攻擊力，然後放逐 Harness Lightning' },
+      ],
+      {
+        sourceInstanceId: stackItem.sourceInstanceId,
+        targetIds: stackItem.targetIds,
       }
-    }
+    );
   },
   'uther-illustrious-king': ({ state, controllerId, stackItem, destroyOrBanish, addLog }) => {
     const player = state.players[controllerId];

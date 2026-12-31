@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { X, Layers, Languages } from 'lucide-react';
+import { X, Layers, Languages, RefreshCw } from 'lucide-react';
 import type { CardData, CardEdition } from '../types';
+import { backFaceToCardData, loadTransformMap, type TransformBackFace } from '../utils/transformCards';
 
 interface CardModalProps {
   card: CardData | null;
@@ -10,11 +11,18 @@ interface CardModalProps {
 export const CardModal: React.FC<CardModalProps> = ({ card, onClose }) => {
   const [selectedEditionIdx, setSelectedEditionIdx] = useState(0);
   const [loadedEditions, setLoadedEditions] = useState<CardEdition[] | null>(null);
+  const [showBack, setShowBack] = useState(false);
+  const [backFace, setBackFace] = useState<TransformBackFace | null>(null);
 
   useEffect(() => {
     setSelectedEditionIdx(0);
     setLoadedEditions(null);
+    setShowBack(false);
+    setBackFace(null);
     if (!card) return;
+    loadTransformMap().then((map) => {
+      if (map[card.slug]) setBackFace(map[card.slug]);
+    });
     if (!card.editions || card.editions.length === 0) {
       fetch(`/api/cards/${encodeURIComponent(card.slug)}?withEditions=true`)
         .then((r) => (r.ok ? r.json() : null))
@@ -38,14 +46,15 @@ export const CardModal: React.FC<CardModalProps> = ({ card, onClose }) => {
 
   if (!card) return null;
 
+  const displayCard = showBack && backFace ? backFaceToCardData(card, backFace) : card;
   const editions =
-    loadedEditions && loadedEditions.length > 0
+    !showBack && loadedEditions && loadedEditions.length > 0
       ? loadedEditions
-      : card.editions && card.editions.length > 0
+      : !showBack && card.editions && card.editions.length > 0
         ? card.editions
         : [];
   const activeEd = editions[selectedEditionIdx];
-  const displayImg = activeEd?.imageUrl || card.imageUrl;
+  const displayImg = showBack ? displayCard.imageUrl : activeEd?.imageUrl || card.imageUrl;
 
   return (
     <div
@@ -65,6 +74,19 @@ export const CardModal: React.FC<CardModalProps> = ({ card, onClose }) => {
 
         {/* Left: High-res 63/88 Card Image + Edition Switcher */}
         <div className="flex flex-col items-center gap-3 md:col-span-5">
+          {backFace && (
+            <button
+              onClick={() => setShowBack((v) => !v)}
+              className={`inline-flex w-full max-w-[300px] items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold transition ${
+                showBack
+                  ? 'border-amber-400 bg-amber-500/20 text-amber-200'
+                  : 'border-[#4fd1c2]/50 bg-[#2f9c8f]/20 text-[#4fd1c2] hover:bg-[#2f9c8f]/30'
+              }`}
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+              {showBack ? `返回正面：${card.name}` : `🔄 預覽翻面：${backFace.nameZh || backFace.name}`}
+            </button>
+          )}
           <div className="w-full max-w-[300px] overflow-hidden rounded-xl border border-slate-700 bg-slate-950 shadow-xl aspect-[63/88]">
             {displayImg ? (
               <img src={displayImg} alt={card.name} className="h-full w-full object-contain" />
@@ -100,41 +122,45 @@ export const CardModal: React.FC<CardModalProps> = ({ card, onClose }) => {
         {/* Right: Card Details */}
         <div className="flex flex-col gap-3 md:col-span-7 md:pr-6">
           <div>
-            <h2 className="text-xl font-bold text-[#4fd1c2]">{card.name}</h2>
+            <h2 className="text-xl font-bold text-[#4fd1c2]">
+              {displayCard.translation?.nameZh && displayCard.translation.nameZh !== displayCard.name
+                ? `${displayCard.translation.nameZh} (${displayCard.name})`
+                : displayCard.name}
+            </h2>
             <p className="mt-0.5 text-xs text-slate-400">
-              {card.elements.join(' / ')} · {card.classes.join(' / ') || 'Neutral'} ·{' '}
-              {card.types.join(' / ')}
+              {displayCard.elements.join(' / ')} · {displayCard.classes.join(' / ') || 'Neutral'} ·{' '}
+              {displayCard.types.join(' / ')}
             </p>
           </div>
 
           <div className="flex flex-wrap gap-1.5 text-xs">
-            {card.costReserve !== null && (
+            {displayCard.costReserve !== null && (
               <span className="rounded bg-slate-800 px-2.5 py-1 text-sky-300">
-                Reserve: {card.costReserve}
+                Reserve: {displayCard.costReserve}
               </span>
             )}
-            {card.costMemory !== null && (
+            {displayCard.costMemory !== null && (
               <span className="rounded bg-slate-800 px-2.5 py-1 text-purple-300">
-                Memory: {card.costMemory}
+                Memory: {displayCard.costMemory}
               </span>
             )}
-            {card.level !== null && (
+            {displayCard.level !== null && (
               <span className="rounded bg-slate-800 px-2.5 py-1 text-[#4fd1c2]">
-                Lv.{card.level}
+                Lv.{displayCard.level}
               </span>
             )}
-            {card.power !== null && (
+            {displayCard.power !== null && (
               <span className="rounded bg-slate-800 px-2.5 py-1 text-rose-300">
-                PWR {card.power}
+                PWR {displayCard.power}
               </span>
             )}
-            {card.life !== null && (
+            {displayCard.life !== null && (
               <span className="rounded bg-slate-800 px-2.5 py-1 text-emerald-300">
-                LIFE {card.life}
+                LIFE {displayCard.life}
               </span>
             )}
             <span className="rounded bg-slate-800 px-2.5 py-1 text-slate-300">
-              {card.speed ? 'Fast (快速)' : 'Slow (慢速)'}
+              {displayCard.speed ? 'Fast (快速)' : 'Slow (慢速)'}
             </span>
           </div>
 
@@ -144,14 +170,14 @@ export const CardModal: React.FC<CardModalProps> = ({ card, onClose }) => {
               中文說明
             </div>
             <p className="whitespace-pre-wrap text-sm leading-relaxed text-slate-100">
-              {card.translation?.effectZh || '（無特殊效果）'}
+              {displayCard.translation?.effectZh || '（無特殊效果）'}
             </p>
           </div>
 
           <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-3.5">
             <div className="mb-1 text-xs font-semibold text-slate-400">英文原文</div>
             <p className="whitespace-pre-wrap text-xs leading-relaxed text-slate-300">
-              {card.effectRaw || card.effect || '(No card effect text)'}
+              {displayCard.effectRaw || displayCard.effect || '(No card effect text)'}
             </p>
           </div>
         </div>

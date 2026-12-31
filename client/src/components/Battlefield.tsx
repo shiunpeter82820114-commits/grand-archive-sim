@@ -453,11 +453,12 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
   }
 
   // Active Game Battlefield View
-  const me = gameState.players[playerId];
-  const oppId = gameState.playerOrder.find((id) => id !== playerId);
+  const isSpectator = !gameState.players[playerId];
+  const me = gameState.players[playerId] ?? gameState.players[gameState.playerOrder[0]];
+  const oppId = gameState.playerOrder.find((id) => id !== (me?.id ?? playerId));
   const opp = oppId ? gameState.players[oppId] : null;
-  const isMyPriority = gameState.priorityPlayerId === playerId;
-  const isMyTurn = gameState.activePlayerId === playerId;
+  const isMyPriority = !isSpectator && gameState.priorityPlayerId === playerId;
+  const isMyTurn = gameState.activePlayerId === (me?.id ?? playerId);
 
   const startPlayCard = (card: CardInstance) => {
     const cost = card.costReserve ?? 0;
@@ -756,6 +757,21 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
           </div>
         )}
 
+        {isSpectator && (
+          <div className="flex items-center justify-between rounded-xl border border-sky-500/40 bg-sky-500/15 px-3 py-2 text-xs text-sky-200">
+            <span className="flex items-center gap-1.5 font-bold">
+              <Eye className="h-4 w-4 text-sky-300" />
+              觀戰模式（僅供觀看對戰，隱藏雙方手牌與記憶區）
+            </span>
+            <button
+              onClick={onLeaveRoom}
+              className="rounded-lg bg-slate-800 px-3 py-1 text-[11px] font-semibold text-slate-200 hover:bg-slate-700"
+            >
+              離開觀戰
+            </button>
+          </div>
+        )}
+
         {gameState.winnerId && (
           <div className="rounded-xl border border-amber-400 bg-amber-500/20 p-3 text-center text-sm font-bold text-amber-300">
             對戰結束！勝利者：{gameState.players[gameState.winnerId]?.name}
@@ -888,49 +904,54 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
               </div>
             )}
 
-            {((isMyTurn && gameState.phase === 'MATERIALIZE' && !me.materializedThisTurn) ||
-              (me.pendingMaterialize ?? 0) > 0) && (
-              <button
-                onClick={() => setShowMaterialModal(true)}
-                className="animate-pulse rounded-lg bg-purple-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-purple-500"
-              >
-                物質化 (Materialize{(me.pendingMaterialize ?? 0) > 0 ? ` ×${me.pendingMaterialize}` : ''})
-              </button>
+            {!isSpectator &&
+              ((isMyTurn && gameState.phase === 'MATERIALIZE' && !me.materializedThisTurn) ||
+                (me.pendingMaterialize ?? 0) > 0) && (
+                <button
+                  onClick={() => setShowMaterialModal(true)}
+                  className="animate-pulse rounded-lg bg-purple-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-purple-500"
+                >
+                  物質化 (Materialize{(me.pendingMaterialize ?? 0) > 0 ? ` ×${me.pendingMaterialize}` : ''})
+                </button>
+              )}
+
+            {!isSpectator && (
+              <>
+                <button
+                  onClick={() => sendAction({ type: 'REQUEST_UNDO', kind: 'ACTION' })}
+                  title="請求回復上一個動作（需雙方同意，對戰電腦自動同意）"
+                  className="rounded-lg border border-slate-700 bg-slate-800/80 px-2.5 py-1.5 text-[11px] font-semibold text-slate-200 hover:bg-slate-700"
+                >
+                  ↩️ 回復上一步
+                </button>
+                <button
+                  onClick={() => sendAction({ type: 'REQUEST_UNDO', kind: 'TURN' })}
+                  title="請求回復到本回合開始（需雙方同意，對戰電腦自動同意）"
+                  className="rounded-lg border border-slate-700 bg-slate-800/80 px-2.5 py-1.5 text-[11px] font-semibold text-slate-200 hover:bg-slate-700"
+                >
+                  ⏮️ 回復回合
+                </button>
+
+                <button
+                  disabled={!isMyPriority}
+                  onClick={() => sendAction({ type: 'PASS' })}
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-4 py-1.5 text-xs font-bold transition ${
+                    !isMyPriority
+                      ? 'bg-slate-800 text-slate-500 cursor-not-allowed'
+                      : gameState.stack.length > 0
+                        ? 'animate-pulse bg-emerald-500 text-slate-950 hover:bg-emerald-400'
+                        : 'bg-amber-500 text-slate-950 hover:bg-amber-400'
+                  }`}
+                >
+                  {!isMyPriority
+                    ? '等待對手響應...'
+                    : gameState.stack.length > 0
+                      ? '⚡ 結算堆疊效果 (Resolve)'
+                      : '讓過 / 進入下一階段'}
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </button>
+              </>
             )}
-
-            <button
-              onClick={() => sendAction({ type: 'REQUEST_UNDO', kind: 'ACTION' })}
-              title="請求回復上一個動作（需雙方同意，對戰電腦自動同意）"
-              className="rounded-lg border border-slate-700 bg-slate-800/80 px-2.5 py-1.5 text-[11px] font-semibold text-slate-200 hover:bg-slate-700"
-            >
-              ↩️ 回復上一步
-            </button>
-            <button
-              onClick={() => sendAction({ type: 'REQUEST_UNDO', kind: 'TURN' })}
-              title="請求回復到本回合開始（需雙方同意，對戰電腦自動同意）"
-              className="rounded-lg border border-slate-700 bg-slate-800/80 px-2.5 py-1.5 text-[11px] font-semibold text-slate-200 hover:bg-slate-700"
-            >
-              ⏮️ 回復回合
-            </button>
-
-            <button
-              disabled={!isMyPriority}
-              onClick={() => sendAction({ type: 'PASS' })}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-4 py-1.5 text-xs font-bold transition ${
-                !isMyPriority
-                  ? 'bg-slate-800 text-slate-500 cursor-not-allowed'
-                  : gameState.stack.length > 0
-                    ? 'animate-pulse bg-emerald-500 text-slate-950 hover:bg-emerald-400'
-                    : 'bg-amber-500 text-slate-950 hover:bg-amber-400'
-              }`}
-            >
-              {!isMyPriority
-                ? '等待對手響應...'
-                : gameState.stack.length > 0
-                  ? '⚡ 結算堆疊效果 (Resolve)'
-                  : '讓過 / 進入下一階段'}
-              <ArrowRight className="h-3.5 w-3.5" />
-            </button>
           </div>
         </div>
 
@@ -944,7 +965,7 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
             }`}
           >
             <div className="flex gap-2 overflow-x-auto pb-1">
-              {me.field.map((u) => renderFieldUnit(u, false))}
+              {me.field.map((u) => renderFieldUnit(u, isSpectator))}
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800/80 pt-2 text-xs text-slate-400">
@@ -1032,40 +1053,42 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
               </div>
             </div>
 
-            {/* Hand */}
-            <div className="flex gap-2.5 overflow-x-auto pt-1 pb-1">
-              {me.hand.map((card) => (
-                <div
-                  key={card.instanceId}
-                  onMouseEnter={() => setHoveredCard(card)}
-                  onMouseLeave={() => setHoveredCard(null)}
-                  onClick={() => setInspectedCard(instanceToCardData(card))}
-                  className="group relative flex w-28 shrink-0 cursor-pointer flex-col overflow-hidden rounded-lg border border-slate-700 bg-slate-950 transition hover:-translate-y-1 hover:border-[#4fd1c2]"
-                >
-                  <div className="relative aspect-[63/88] w-full overflow-hidden bg-slate-950">
-                    {card.imageUrl && (
-                      <img
-                        src={card.imageUrl}
-                        alt={card.name}
-                        className="h-full w-full object-contain"
-                      />
-                    )}
-                    <span className="absolute left-1 top-1 rounded bg-sky-600/90 px-1.5 py-0.5 text-[10px] font-bold text-white shadow">
-                      R:{card.costReserve ?? 0}
-                    </span>
-                  </div>
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      startPlayCard(card);
-                    }}
-                    className="w-full bg-[#2f9c8f] py-1 text-[11px] font-bold text-white hover:bg-[#38b2a3]"
+            {/* Hand (hidden in spectator mode) */}
+            {!isSpectator && (
+              <div className="flex gap-2.5 overflow-x-auto pt-1 pb-1">
+                {me.hand.map((card) => (
+                  <div
+                    key={card.instanceId}
+                    onMouseEnter={() => setHoveredCard(card)}
+                    onMouseLeave={() => setHoveredCard(null)}
+                    onClick={() => setInspectedCard(instanceToCardData(card))}
+                    className="group relative flex w-28 shrink-0 cursor-pointer flex-col overflow-hidden rounded-lg border border-slate-700 bg-slate-950 transition hover:-translate-y-1 hover:border-[#4fd1c2]"
                   >
-                    打出
-                  </button>
-                </div>
-              ))}
-            </div>
+                    <div className="relative aspect-[63/88] w-full overflow-hidden bg-slate-950">
+                      {card.imageUrl && (
+                        <img
+                          src={card.imageUrl}
+                          alt={card.name}
+                          className="h-full w-full object-contain"
+                        />
+                      )}
+                      <span className="absolute left-1 top-1 rounded bg-sky-600/90 px-1.5 py-0.5 text-[10px] font-bold text-white shadow">
+                        R:{card.costReserve ?? 0}
+                      </span>
+                    </div>
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        startPlayCard(card);
+                      }}
+                      className="w-full bg-[#2f9c8f] py-1 text-[11px] font-bold text-white hover:bg-[#38b2a3]"
+                    >
+                      打出
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         )}
       </div>
@@ -1237,6 +1260,18 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
                         <div className="mt-0.5 line-clamp-2 text-[10px] text-slate-400">
                           {c.effectZh}
                         </div>
+                        {c.playableFromBanishment && c.ownerId === playerId && (
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setViewingZone(null);
+                              startPlayCard(c);
+                            }}
+                            className="mt-2 w-full rounded bg-amber-600 py-1 text-[11px] font-bold text-white hover:bg-amber-500"
+                          >
+                            ⚡ 從放逐區使用
+                          </button>
+                        )}
                       </div>
                     </div>
                   ))}

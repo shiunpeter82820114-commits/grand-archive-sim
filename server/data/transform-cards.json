@@ -22,8 +22,9 @@
     "level": null,
     "durability": null,
     "effect": "**Vigor** *(At the beginning of your end phase, wake up this unit.)*",
-    "effectZh": "**Vigor** *(At the beginning of your end phase, wake up this unit.)*",
-    "imageUrl": "https://api.gatcg.com/cards/images/ilpxd1q0vp.jpg"
+    "effectZh": "【活力 (Vigor)】（在你的結束階段開始時，使此單位甦醒。）",
+    "imageUrl": "https://api.gatcg.com/cards/images/ilpxd1q0vp.jpg",
+    "nameZh": "Daunting Panda（威懾熊貓）"
   },
   "coiled-fatestone": {
     "slug": "serpentine-judicator",
@@ -48,8 +49,9 @@
     "level": null,
     "durability": null,
     "effect": "Your opponents can't **recover**.",
-    "effectZh": "Your opponents can't **recover**.",
-    "imageUrl": "https://api.gatcg.com/cards/images/koyegh1snb.jpg"
+    "effectZh": "你的對手無法進行【回復 (Recover)】。",
+    "imageUrl": "https://api.gatcg.com/cards/images/koyegh1snb.jpg",
+    "nameZh": "Serpentine Judicator（蛇形裁決者）"
   },
   "companion-fatestone": {
     "slug": "fatebound-caracal",
@@ -74,8 +76,9 @@
     "level": null,
     "durability": null,
     "effect": "**Intercept** *(Whenever your champion is attacked while this ally is awake, you may redirect that attack to this ally.)*\n\n**Retort 2** *(As long as this ally is retaliating, it gets +2 [POWER].)*",
-    "effectZh": "**Intercept** *(Whenever your champion is attacked while this ally is awake, you may redirect that attack to this ally.)*\n\n**Retort 2** *(As long as this ally is retaliating, it gets +2 [POWER].)*",
-    "imageUrl": "https://api.gatcg.com/cards/images/x8wc254ris.jpg"
+    "effectZh": "【攔截 (Intercept)】（每當你的勇者被攻擊且此盟友處於甦醒狀態時，你可以將該攻擊改為以此盟友為目標。）\n\n【反擊 2 (Retort 2)】（只要此盟友正在進行反擊，它獲得 +2 攻擊力。）",
+    "imageUrl": "https://api.gatcg.com/cards/images/x8wc254ris.jpg",
+    "nameZh": "Fatebound Caracal（命縛獰貓）"
   },
   "craggy-fatestone": {
     "slug": "obstinate-cragback",
@@ -100,8 +103,9 @@
     "level": null,
     "durability": null,
     "effect": "**Spellshroud** *(Units with **spellshroud** can’t be targeted by Spells.)*\n\nYour opponents can't materialize cards with memory cost 0.",
-    "effectZh": "**Spellshroud** *(Units with **spellshroud** can’t be targeted by Spells.)*\n\nYour opponents can't materialize cards with memory cost 0.",
-    "imageUrl": "https://api.gatcg.com/cards/images/40oe1wf79p.jpg"
+    "effectZh": "【法術護罩 (Spellshroud)】（擁有法術護罩的單位不能成為法術的目標。）\n\n你的對手無法物質化記憶費用為 0 的牌。",
+    "imageUrl": "https://api.gatcg.com/cards/images/40oe1wf79p.jpg",
+    "nameZh": "Obstinate Cragback（頑固岩背獸）"
   },
   "cyclonic-fatestone": {
     "slug": "windstalker-wolf",
@@ -126,8 +130,9 @@
     "level": null,
     "durability": null,
     "effect": "**Pride 5** *(This ally won’t obey you unless your champion is level 5 or higher. You can’t attack with, intercept with, or activate abilities of allies that don’t obey you.)*",
-    "effectZh": "**Pride 5** *(This ally won’t obey you unless your champion is level 5 or higher. You can’t attack with, intercept with, or activate abilities of allies that don’t obey you.)*",
-    "imageUrl": "https://api.gatcg.com/cards/images/z4fr707pbr.jpg"
+    "effectZh": "【傲慢 5 (Pride 5)】（除非你的勇者等級為 5 或更高，否則此盟友不會服從你。你不能用不服從你的盟友進行攻擊、攔截或啟動異能。）",
+    "imageUrl": "https://api.gatcg.com/cards/images/z4fr707pbr.jpg",
+    "nameZh": "Windstalker Wolf（逐風狼）"
   },
   "fabled-azurite-fatestone": {
     "slug": "seiryuu-azure-dragon",
@@ -153,8 +158,9 @@
     "level": null,
     "durability": null,
     "effect": "**Spellshroud**, **Taunt**\n\n[Guo Jia Bonus] **On Attack:** Choose one— \n • Generate an Arcane Blast card and banish it. As long as it's banished, you may activate it, ignoring its elemental requirements.\n • **Empower X**+2, where **X** is the amount of arcane element cards in your banishment.",
-    "effectZh": "**Spellshroud**, **Taunt**\n\n[Guo Jia Bonus] **On Attack:** Choose one— \n • Generate an Arcane Blast card and banish it. As long as it's banished, you may activate it, ignoring its elemental requirements.\n • **Empower X**+2, where **X** is the amount of arcane element cards in your banishment.",
-    "imageUrl": "https://api.gatcg.com/cards/images/tf5f2n38g0.jpg"
+    "effectZh": "【法術護罩 (Spellshroud)】、【嘲諷 (Taunt)】\n\n【郭嘉加成】【攻擊時】選擇一項——\n• 生成一張 Arcane Blast 並將其放逐。只要它處於放逐狀態，你可以無視其屬性需求並使用它。\n• 【賦能 (Empower) X+2】，其中 X 為你放逐區中 arcane 屬性牌的數量。",
+    "imageUrl": "https://api.gatcg.com/cards/images/tf5f2n38g0.jpg",
+    "nameZh": "Seiryuu, Azure Dragon（青龍）"
   },
   "fabled-emerald-fatestone": {
     "slug": "byakko-white-tiger",
@@ -180,8 +186,9 @@
     "level": null,
     "durability": null,
     "effect": "**Spellshroud**, **Vigor**\n\n[Guo Jia Bonus] The first Animal or Beast ally card you activate each turn costs 2 less to activate.\n\n[Guo Jia Bonus] Beast allies you control lose **pride**.",
-    "effectZh": "**Spellshroud**, **Vigor**\n\n[Guo Jia Bonus] The first Animal or Beast ally card you activate each turn costs 2 less to activate.\n\n[Guo Jia Bonus] Beast allies you control lose **pride**.",
-    "imageUrl": "https://api.gatcg.com/cards/images/kkkcxq93ul.jpg"
+    "effectZh": "【法術護罩 (Spellshroud)】、【活力 (Vigor)】\n\n【郭嘉加成】你每回合使用的第一張 Animal 或 Beast 盟友牌的使用費用減少 2。\n\n【郭嘉加成】你控制的 Beast 盟友失去【傲慢 (Pride)】。",
+    "imageUrl": "https://api.gatcg.com/cards/images/kkkcxq93ul.jpg",
+    "nameZh": "Byakko, White Tiger（白虎）"
   },
   "fabled-ruby-fatestone": {
     "slug": "suzaku-vermillion-phoenix",
@@ -207,8 +214,9 @@
     "level": null,
     "durability": null,
     "effect": "**Spellshroud**\n\n[Guo Jia Bonus] **On Banish**: You may banish three fire element cards from your graveyard. If you do, return CARDNAME to the field transformed. *(It enters as Suzaku, Vermillion Phoenix.)*",
-    "effectZh": "**Spellshroud**\n\n[Guo Jia Bonus] **On Banish**: You may banish three fire element cards from your graveyard. If you do, return CARDNAME to the field transformed. *(It enters as Suzaku, Vermillion Phoenix.)*",
-    "imageUrl": "https://api.gatcg.com/cards/images/42mdt7ge5d.jpg"
+    "effectZh": "【法術護罩 (Spellshroud)】\n\n【郭嘉加成】【放逐時】你可以從你的墓地放逐三張 fire 屬性的牌。如果你這麼做，將此牌以轉化後的狀態返回場上。（它以 Suzaku, Vermillion Phoenix 的狀態進場。）",
+    "imageUrl": "https://api.gatcg.com/cards/images/42mdt7ge5d.jpg",
+    "nameZh": "Suzaku, Vermillion Phoenix（朱雀）"
   },
   "fabled-sapphire-fatestone": {
     "slug": "genbu-black-tortoise",
@@ -234,8 +242,9 @@
     "level": null,
     "durability": null,
     "effect": "**Spellshroud**, **Taunt**\n\n[Guo Jia Bonus] (3): CARDNAME gets +**X** [LIFE] until end of turn, where **X** is the amount of water element cards in your graveyard. Activate this ability only once per turn.",
-    "effectZh": "**Spellshroud**, **Taunt**\n\n[Guo Jia Bonus] (3): CARDNAME gets +**X** [LIFE] until end of turn, where **X** is the amount of water element cards in your graveyard. Activate this ability only once per turn.",
-    "imageUrl": "https://api.gatcg.com/cards/images/k8bwlx70qj.jpg"
+    "effectZh": "【法術護罩 (Spellshroud)】、【嘲諷 (Taunt)】\n\n【郭嘉加成】(3)：直到回合結束，Genbu, Black Tortoise 獲得 +X 生命值，其中 X 為你墓地中 water 屬性牌的數量。此異能每回合只能啟動一次。",
+    "imageUrl": "https://api.gatcg.com/cards/images/k8bwlx70qj.jpg",
+    "nameZh": "Genbu, Black Tortoise（玄武）"
   },
   "fatestone-of-balance": {
     "slug": "woodland-shoats",
@@ -260,8 +269,9 @@
     "level": null,
     "durability": null,
     "effect": "**Steadfast** *(This ally can retaliate while rested and doesn't rest to do so.)*",
-    "effectZh": "**Steadfast** *(This ally can retaliate while rested and doesn't rest to do so.)*",
-    "imageUrl": "https://api.gatcg.com/cards/images/0qmwwihhn2.jpg"
+    "effectZh": "【堅毅 (Steadfast)】（此盟友可在橫置狀態下進行反擊，且反擊時不需橫置。）",
+    "imageUrl": "https://api.gatcg.com/cards/images/0qmwwihhn2.jpg",
+    "nameZh": "Woodland Shoats（林地幼豬）"
   },
   "fatestone-of-heaven": {
     "slug": "heavenly-drake",
@@ -286,8 +296,9 @@
     "level": null,
     "durability": null,
     "effect": "**Spellshroud** *(Units with **spellshroud** can’t be targeted by Spells.)*\n\n**Vigor** *(At the beginning of your end phase, wake up Heavenly Drake.)*\n\n**On Death**: **Recover 3**.",
-    "effectZh": "**Spellshroud** *(Units with **spellshroud** can’t be targeted by Spells.)*\n\n**Vigor** *(At the beginning of your end phase, wake up Heavenly Drake.)*\n\n**On Death**: **Recover 3**.",
-    "imageUrl": "https://api.gatcg.com/cards/images/jej8y91lkg.jpg"
+    "effectZh": "【法術護罩 (Spellshroud)】\n【活力 (Vigor)】（在你的結束階段開始時，使 Heavenly Drake 甦醒。）\n【死亡時】：【回復 3 (Recover 3)】。",
+    "imageUrl": "https://api.gatcg.com/cards/images/jej8y91lkg.jpg",
+    "nameZh": "Heavenly Drake（天界飛龍）"
   },
   "fatestone-of-progress": {
     "slug": "airborne-squirrel",
@@ -312,8 +323,9 @@
     "level": null,
     "durability": null,
     "effect": null,
-    "effectZh": null,
-    "imageUrl": "https://api.gatcg.com/cards/images/d3e311f211.jpg"
+    "effectZh": "（無額外效果）",
+    "imageUrl": "https://api.gatcg.com/cards/images/d3e311f211.jpg",
+    "nameZh": "Airborne Squirrel（飛天松鼠）"
   },
   "fatestone-of-revelations": {
     "slug": "young-wyrmling",
@@ -338,8 +350,9 @@
     "level": null,
     "durability": null,
     "effect": null,
-    "effectZh": null,
-    "imageUrl": "https://api.gatcg.com/cards/images/k98b6icmw9.jpg"
+    "effectZh": "（無額外效果）",
+    "imageUrl": "https://api.gatcg.com/cards/images/k98b6icmw9.jpg",
+    "nameZh": "Young Wyrmling（幼雛龍）"
   },
   "fatestone-of-unrelenting": {
     "slug": "cheetah-of-bound-fury",
@@ -364,8 +377,9 @@
     "level": null,
     "durability": null,
     "effect": "**On Hit**: You may banish Cheetah of Bound Fury, then return it to the field under its owner's control. *(It enters the field as Fatestone of Unrelenting.)*",
-    "effectZh": "**On Hit**: You may banish Cheetah of Bound Fury, then return it to the field under its owner's control. *(It enters the field as Fatestone of Unrelenting.)*",
-    "imageUrl": "https://api.gatcg.com/cards/images/vvfwwa13y9.jpg"
+    "effectZh": "【命中時】：你可以放逐 Cheetah of Bound Fury，然後將其在其擁有者的控制下返回場上。（它會以 Fatestone of Unrelenting 的狀態進場。）",
+    "imageUrl": "https://api.gatcg.com/cards/images/vvfwwa13y9.jpg",
+    "nameZh": "Cheetah of Bound Fury（狂怒獵豹）"
   },
   "fluvial-fatestone": {
     "slug": "mocking-otter",
@@ -390,8 +404,9 @@
     "level": null,
     "durability": null,
     "effect": "**Taunt** *(While awake, this ally must be targeted before other units you control during your opponents' attack declarations if able.)*\n\n**Retort 2** *(As long as this ally is retaliating, it gets +2 [POWER].)*",
-    "effectZh": "**Taunt** *(While awake, this ally must be targeted before other units you control during your opponents' attack declarations if able.)*\n\n**Retort 2** *(As long as this ally is retaliating, it gets +2 [POWER].)*",
-    "imageUrl": "https://api.gatcg.com/cards/images/84oyeld6dn.jpg"
+    "effectZh": "【嘲諷 (Taunt)】（處於甦醒狀態時，對手宣告攻擊必須優先以此盟友為目標。）\n\n【反擊 2 (Retort 2)】（只要此盟友正在進行反擊，它獲得 +2 攻擊力。）",
+    "imageUrl": "https://api.gatcg.com/cards/images/84oyeld6dn.jpg",
+    "nameZh": "Mocking Otter（嘲弄水獺）"
   },
   "huaji-of-heavens-rise": {
     "slug": "huaji-of-abyssal-fall",
@@ -415,8 +430,9 @@
     "level": null,
     "durability": null,
     "effect": "[Class Bonus] Unique Warrior allies you control can attack using this weapon.\n\n**On Attack:** You may have CARDNAME deal 10 unpreventable damage to the attacker. If you do, this attack gets +3 [POWER].",
-    "effectZh": "[Class Bonus] Unique Warrior allies you control can attack using this weapon.\n\n**On Attack:** You may have CARDNAME deal 10 unpreventable damage to the attacker. If you do, this attack gets +3 [POWER].",
-    "imageUrl": "https://api.gatcg.com/cards/images/ntnm81369o.jpg"
+    "effectZh": "【職業加成】你控制的 Unique Warrior 盟友可以使用此武器進行攻擊。\n\n【攻擊時】你可以讓此牌對攻擊者造成 10 點不可防止的傷害。如果你這麼做，此次攻擊獲得 +3 攻擊力。",
+    "imageUrl": "https://api.gatcg.com/cards/images/ntnm81369o.jpg",
+    "nameZh": "Huaji of Abyssal Fall（深淵墜落方天畫戟）"
   },
   "idle-fatestone": {
     "slug": "bolstered-boar",
@@ -441,8 +457,9 @@
     "level": null,
     "durability": null,
     "effect": "As long as Bolstered Boar has two or more **buff** counters on it, it has **steadfast**, **taunt**, **vigor**, and **retort 2**.",
-    "effectZh": "As long as Bolstered Boar has two or more **buff** counters on it, it has **steadfast**, **taunt**, **vigor**, and **retort 2**.",
-    "imageUrl": "https://api.gatcg.com/cards/images/0v8zzzb83i.jpg"
+    "effectZh": "只要 Bolstered Boar 身上有兩個或更多 buff 指示物，它便擁有【堅毅 (Steadfast)】、【嘲諷 (Taunt)】、【活力 (Vigor)】與【反擊 2 (Retort 2)】。",
+    "imageUrl": "https://api.gatcg.com/cards/images/0v8zzzb83i.jpg",
+    "nameZh": "Bolstered Boar（強化野豬）"
   },
   "lavaplume-fatestone": {
     "slug": "firebird-trailblazer",
@@ -467,8 +484,9 @@
     "level": null,
     "durability": null,
     "effect": "**On Attack**: You may discard a card. If you do, draw a card.",
-    "effectZh": "**On Attack**: You may discard a card. If you do, draw a card.",
-    "imageUrl": "https://api.gatcg.com/cards/images/ouj0b2l3gl.jpg"
+    "effectZh": "【攻擊時】你可以棄掉一張牌。如果你這麼做，抽一張牌。",
+    "imageUrl": "https://api.gatcg.com/cards/images/ouj0b2l3gl.jpg",
+    "nameZh": "Firebird Trailblazer（火鳥先驅）"
   },
   "lu-bu-indomitable-titan": {
     "slug": "lu-bu-wrath-incarnate",
@@ -491,8 +509,9 @@
     "level": 4,
     "durability": null,
     "effect": "**Vigor**\n\nOther champions get -3 level and all allies get -3 [POWER].\n\n**On Ally Kill**: Deal **X** unpreventable damage to each other champion where **X** is the killed ally's power stat plus its life stat.",
-    "effectZh": "**Vigor**\n\nOther champions get -3 level and all allies get -3 [POWER].\n\n**On Ally Kill**: Deal **X** unpreventable damage to each other champion where **X** is the killed ally's power stat plus its life stat.",
-    "imageUrl": "https://api.gatcg.com/cards/images/pkp61yhi4k.jpg"
+    "effectZh": "【活力 (Vigor)】\n其他勇者等級 -3，且所有盟友攻擊力 -3。\n【盟友死亡時】對每位其他勇者造成 X 點不可防止的傷害，其中 X 為該陣亡盟友的攻擊力與生命值總和。",
+    "imageUrl": "https://api.gatcg.com/cards/images/pkp61yhi4k.jpg",
+    "nameZh": "Lu Bu, Wrath Incarnate（呂布・狂怒化身）"
   },
   "pelagic-fatestone": {
     "slug": "slick-torrentrider",
@@ -517,8 +536,9 @@
     "level": null,
     "durability": null,
     "effect": "At the beginning of your recollection phase, put the top card of your deck into your graveyard.",
-    "effectZh": "At the beginning of your recollection phase, put the top card of your deck into your graveyard.",
-    "imageUrl": "https://api.gatcg.com/cards/images/u4q9qrmpef.jpg"
+    "effectZh": "在你的回憶階段開始時，將你牌庫頂的一張牌送入你的墓地。",
+    "imageUrl": "https://api.gatcg.com/cards/images/u4q9qrmpef.jpg",
+    "nameZh": "Slick Torrentrider（靈巧激流騎手）"
   },
   "submerged-fatestone": {
     "slug": "commanding-sea-titan",
@@ -543,8 +563,9 @@
     "level": null,
     "durability": null,
     "effect": "Champions you don't control get -1 level.\n\n**Taunt** *(While awake, this ally must be targeted before other units you control during your opponents' attack declarations if able.)*",
-    "effectZh": "Champions you don't control get -1 level.\n\n**Taunt** *(While awake, this ally must be targeted before other units you control during your opponents' attack declarations if able.)*",
-    "imageUrl": "https://api.gatcg.com/cards/images/y5e4a8a23l.jpg"
+    "effectZh": "你不控制的勇者等級 -1。\n\n【嘲諷 (Taunt)】（處於甦醒狀態時，對手宣告攻擊必須優先以此盟友為目標。）",
+    "imageUrl": "https://api.gatcg.com/cards/images/y5e4a8a23l.jpg",
+    "nameZh": "Commanding Sea Titan（統御海巨人）"
   },
   "wildgrowth-fatestone": {
     "slug": "elder-mandrill",
@@ -569,7 +590,8 @@
     "level": null,
     "durability": null,
     "effect": null,
-    "effectZh": null,
-    "imageUrl": "https://api.gatcg.com/cards/images/wu20yoje86.jpg"
+    "effectZh": "（無額外效果）",
+    "imageUrl": "https://api.gatcg.com/cards/images/wu20yoje86.jpg",
+    "nameZh": "Elder Mandrill（長老山魈）"
   }
 }

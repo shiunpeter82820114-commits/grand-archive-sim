@@ -102,6 +102,8 @@ export interface CardInstance {
   zone: ZoneName;
   rested: boolean;
   ephemeral?: boolean;
+  playableFromBanishment?: boolean;
+  ignoreElementalRequirements?: boolean;
   damage: number;
   preventDamage: number;
   powerMod: number;
@@ -206,6 +208,7 @@ export interface RoomSummary {
   hasPassword: boolean;
   playerCount: number;
   maxPlayers: number;
+  spectatorCount?: number;
   status: 'WAITING' | 'PLAYING' | 'FINISHED';
   createdAt: string;
 }

@@ -15,6 +15,7 @@ import type {
 import {
   calculateEffectiveCost,
   getActivatedAbility,
+  getCardDataFromCache,
   hasEnabledElements,
   hasKeyword,
   resolveAutomaticEffect,
@@ -28,6 +29,7 @@ const DATA_DIR = path.resolve(__dirname, '../../data');
 interface TransformBackFace {
   slug: string;
   name: string;
+  nameZh?: string;
   types: string[];
   subtypes: string[];
   classes: string[];
@@ -409,7 +411,7 @@ export class GameEngine {
     const oldName = card.nameZh || card.name;
     card.slug = back.slug;
     card.name = back.name;
-    card.nameZh = back.name;
+    card.nameZh = back.nameZh || back.name;
     card.types = [...back.types];
     card.subtypes = [...back.subtypes];
     card.classes = [...back.classes];
@@ -472,6 +474,82 @@ export class GameEngine {
     const { slug, sourceName, payload } = player.pendingChoice;
     player.pendingChoice = null;
     const champ = player.field.find((c) => c.instanceId === player.championInstanceId);
+
+    if (slug === 'harness-lightning') {
+      const srcId = typeof payload?.sourceInstanceId === 'string' ? payload.sourceInstanceId : undefined;
+      const targetIds = Array.isArray(payload?.targetIds) ? (payload.targetIds as string[]) : [];
+      if (optionId === 'empower') {
+        if (champ) {
+          champ.counters['empower'] = (champ.counters['empower'] ?? 0) + 4;
+          this.addLog(
+            state,
+            'Harness Lightning: Empower 4 (banished).',
+            'Harness Lightning：選擇 Empower 4，並將 Harness Lightning 放逐。',
+            playerId
+          );
+        }
+      } else {
+        const allyTarget =
+          (targetIds[0] ? this.findCardAnywhere(state, targetIds[0])?.card : undefined) ??
+          player.field.find((c) => c.types.includes('ALLY'));
+        if (allyTarget && allyTarget.types.includes('ALLY')) {
+          this.buffUnit(state, allyTarget.instanceId, 4, 0);
+          this.addLog(
+            state,
+            `Harness Lightning: ${allyTarget.name} gets +4 power until end of turn (banished).`,
+            `Harness Lightning：選擇讓 ${allyTarget.nameZh} 直到回合結束 +4 攻擊力，並將 Harness Lightning 放逐。`,
+            playerId
+          );
+        } else {
+          this.addLog(
+            state,
+            'Harness Lightning: no ally target available (banished).',
+            'Harness Lightning：場上無盟友目標，將 Harness Lightning 放逐。',
+            playerId
+          );
+        }
+      }
+      if (srcId) {
+        const gyIdx = player.graveyard.findIndex((c) => c.instanceId === srcId);
+        if (gyIdx >= 0) {
+          const [hl] = player.graveyard.splice(gyIdx, 1);
+          hl.zone = 'banishment';
+          player.banishment.push(hl);
+        }
+      }
+      return { ok: true };
+    }
+
+    if (slug === 'seiryuu-azure-dragon-attack') {
+      if (optionId === 'arcane_blast') {
+        const abData = getCardDataFromCache('arcane-blast');
+        if (abData) {
+          const abInst = createInstance(abData, playerId, 'banishment');
+          abInst.playableFromBanishment = true;
+          abInst.ignoreElementalRequirements = true;
+          player.banishment.push(abInst);
+          this.addLog(
+            state,
+            'Seiryuu, Azure Dragon: generated Arcane Blast into Banishment (playable ignoring elemental requirements).',
+            'Seiryuu, Azure Dragon【攻擊時】：生成一張 Arcane Blast 並放逐之（可在放逐區中無視屬性需求使用）！',
+            playerId
+          );
+        }
+      } else if (champ) {
+        const arcaneCount = player.banishment.filter((c) =>
+          c.elements.some((e) => e.toUpperCase() === 'ARCANE')
+        ).length;
+        const emp = arcaneCount + 2;
+        champ.counters['empower'] = (champ.counters['empower'] ?? 0) + emp;
+        this.addLog(
+          state,
+          `Seiryuu, Azure Dragon: Empower ${emp} (${arcaneCount} arcane cards in banishment + 2).`,
+          `Seiryuu, Azure Dragon【攻擊時】：獲得 Empower ${emp}（放逐區 ${arcaneCount} 張 arcane 牌 + 2）！`,
+          playerId
+        );
+      }
+      return { ok: true };
+    }
 
     if (slug === 'dungeon-guide') {
       if (optionId === 'yes' && player.memory.length >= 2) {
@@ -1170,10 +1248,15 @@ export class GameEngine {
     }
 
     const player = state.players[playerId];
-    const cardIdx = player.hand.findIndex((c) => c.instanceId === cardInstanceId);
+    let fromZone: 'hand' | 'banishment' = 'hand';
+    let cardIdx = player.hand.findIndex((c) => c.instanceId === cardInstanceId);
+    if (cardIdx < 0) {
+      cardIdx = player.banishment.findIndex((c) => c.instanceId === cardInstanceId && c.playableFromBanishment);
+      if (cardIdx >= 0) fromZone = 'banishment';
+    }
     if (cardIdx < 0) return { ok: false, error: 'Card not in hand.' };
 
-    const card = player.hand[cardIdx];
+    const card = fromZone === 'hand' ? player.hand[cardIdx] : player.banishment[cardIdx];
     const elCheck = hasEnabledElements(player, card);
     if (!elCheck.ok) {
       return {
@@ -1233,8 +1316,10 @@ export class GameEngine {
     if (!payRes.ok) return payRes;
 
     // Re-find card index after splicing cost cards
-    const newIdx = player.hand.findIndex((c) => c.instanceId === cardInstanceId);
-    const [played] = player.hand.splice(newIdx, 1);
+    const newIdx = player[fromZone].findIndex((c) => c.instanceId === cardInstanceId);
+    const [played] = player[fromZone].splice(newIdx, 1);
+    played.playableFromBanishment = false;
+    played.ignoreElementalRequirements = false;
     played.zone = 'field'; // Temporarily represented on stack, then moves to field or graveyard
 
     const stackItem: StackItem = {
@@ -1425,6 +1510,23 @@ export class GameEngine {
     );
 
     // Official On Attack trigger
+    if (attacker.slug === 'seiryuu-azure-dragon') {
+      const champ = player.field.find((c) => c.instanceId === player.championInstanceId);
+      if (champ && /Guo Jia/i.test(champ.name)) {
+        this.openChoice(
+          state,
+          playerId,
+          'seiryuu-azure-dragon-attack',
+          'Seiryuu, Azure Dragon',
+          '【郭嘉加成】【攻擊時】請選擇一項效果：',
+          [
+            { id: 'arcane_blast', label: '生成一張 Arcane Blast 並放逐之（放逐區中可無視屬性需求使用）' },
+            { id: 'empower', label: '獲得 Empower X+2（X 為放逐區 arcane 屬性牌數量）' },
+          ]
+        );
+        return { ok: true };
+      }
+    }
     const attackMatch = (attacker.effect ?? '').match(/On Attack:\s*([^\n]+)/i);
     if (attackMatch) {
       this.resolveTriggerClause(state, attacker, playerId, attackMatch[1], 'On Attack');
@@ -1738,8 +1840,13 @@ export class GameEngine {
                 }
               }
             }
-            // Counter-damage only if defender is an Ally (defending Champions do NOT deal retaliation damage in GA)
-            if (defPower > 0 && defender.zone === 'field' && defender.types.includes('ALLY')) {
+            // Counter-damage only if defender is an Ally and awake (or has Steadfast)
+            if (
+              defPower > 0 &&
+              defender.zone === 'field' &&
+              defender.types.includes('ALLY') &&
+              (!defender.rested || hasKeyword(defender, 'Steadfast'))
+            ) {
               this.dealDamage(state, attacker.instanceId, defPower, defender.name);
             }
           }

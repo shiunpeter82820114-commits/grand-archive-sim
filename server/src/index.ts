@@ -79,6 +79,18 @@ app.get('/api/cards/:slug', async (req, res) => {
   res.json(card);
 });
 
+// Transform back-face cards map
+app.get('/api/cards/transforms', (_req, res) => {
+  const p = path.resolve(process.cwd(), 'data/transform-cards.json');
+  const fallback = path.resolve(process.cwd(), 'server/data/transform-cards.json');
+  const target = fs.existsSync(p) ? p : fallback;
+  if (fs.existsSync(target)) {
+    res.sendFile(target);
+  } else {
+    res.json({});
+  }
+});
+
 // tcgtw.com Top Decks, Keywords, Banlist
 app.get('/api/tcgtw/decks', async (_req, res) => {
   res.json(await tcgtwData.getTopDecks());
@@ -140,6 +152,23 @@ app.post('/api/rooms/:roomId/join', (req, res) => {
     return;
   }
   const result = roomManager.joinRoom(req.params.roomId, playerId, playerName, password);
+  if (!result.ok) {
+    res.status(400).json({ error: result.error });
+    return;
+  }
+  res.json({ ok: true, roomId: result.room!.id });
+});
+
+app.post('/api/rooms/:roomId/spectate', (req, res) => {
+  const { playerId, password } = req.body as {
+    playerId?: string;
+    password?: string;
+  };
+  if (!playerId) {
+    res.status(400).json({ error: 'playerId is required' });
+    return;
+  }
+  const result = roomManager.spectateRoom(req.params.roomId, playerId, password);
   if (!result.ok) {
     res.status(400).json({ error: result.error });
     return;

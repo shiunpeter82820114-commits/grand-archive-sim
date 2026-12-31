@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
-import { Languages, CheckCircle2, Wrench, ZoomIn } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Languages, CheckCircle2, Wrench, ZoomIn, RefreshCw } from 'lucide-react';
 import type { CardData } from '../types';
 import { CardModal } from './CardModal';
+import { backFaceToCardData, loadTransformMap, type TransformBackFace } from '../utils/transformCards';
 
 interface CardInspectorProps {
   card: CardData | null;
@@ -24,6 +25,17 @@ const TYPE_ZH: Record<string, string> = {
 
 export const CardInspector: React.FC<CardInspectorProps> = ({ card }) => {
   const [zoomed, setZoomed] = useState(false);
+  const [showBack, setShowBack] = useState(false);
+  const [backFace, setBackFace] = useState<TransformBackFace | null>(null);
+
+  useEffect(() => {
+    setShowBack(false);
+    setBackFace(null);
+    if (!card) return;
+    loadTransformMap().then((map) => {
+      if (map[card.slug]) setBackFace(map[card.slug]);
+    });
+  }, [card?.slug]);
 
   if (!card) {
     return (
@@ -33,17 +45,32 @@ export const CardInspector: React.FC<CardInspectorProps> = ({ card }) => {
     );
   }
 
+  const displayCard = showBack && backFace ? backFaceToCardData(card, backFace) : card;
+
   return (
     <div className="flex h-full flex-col gap-3 overflow-y-auto rounded-xl border border-[#2f9c8f]/30 bg-[#111b38]/90 p-4">
-      {card.imageUrl && (
+      {backFace && (
+        <button
+          onClick={() => setShowBack((v) => !v)}
+          className={`inline-flex items-center justify-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-bold transition ${
+            showBack
+              ? 'border-amber-400 bg-amber-500/20 text-amber-200'
+              : 'border-[#4fd1c2]/50 bg-[#2f9c8f]/20 text-[#4fd1c2] hover:bg-[#2f9c8f]/30'
+          }`}
+        >
+          <RefreshCw className="h-3.5 w-3.5" />
+          {showBack ? `返回正面：${card.name}` : `預覽翻面：${backFace.nameZh || backFace.name}`}
+        </button>
+      )}
+      {displayCard.imageUrl && (
         <div
           onClick={() => setZoomed(true)}
           title="點擊放大檢視與切換卡面版本"
           className="group relative mx-auto w-full max-w-[260px] shrink-0 cursor-pointer overflow-hidden rounded-xl border border-slate-700 bg-slate-950 shadow-xl aspect-[63/88]"
         >
           <img
-            src={card.imageUrl}
-            alt={card.name}
+            src={displayCard.imageUrl}
+            alt={displayCard.name}
             className="h-full w-full object-contain transition group-hover:scale-105"
             loading="lazy"
           />
@@ -59,56 +86,56 @@ export const CardInspector: React.FC<CardInspectorProps> = ({ card }) => {
         <div className="flex items-start justify-between gap-2">
           <div>
             <h3 className="text-base font-bold text-[#4fd1c2]">
-              {card.translation?.nameZh && card.translation.nameZh !== card.name
-                ? `${card.translation.nameZh} (${card.name})`
-                : card.name}
+              {displayCard.translation?.nameZh && displayCard.translation.nameZh !== displayCard.name
+                ? `${displayCard.translation.nameZh} (${displayCard.name})`
+                : displayCard.name}
             </h3>
             <p className="text-xs text-slate-400">
-              {card.elements.join(' / ')} · {card.classes.join(' / ') || 'Neutral'} ·{' '}
-              {card.types.map((t) => TYPE_ZH[t] || t).join(' / ')}
+              {displayCard.elements.join(' / ')} · {displayCard.classes.join(' / ') || 'Neutral'} ·{' '}
+              {displayCard.types.map((t) => TYPE_ZH[t] || t).join(' / ')}
             </p>
           </div>
           <span
-            title={card.scripted ? '支援自動效果結算' : '可使用手動輔助模式'}
+            title={displayCard.scripted ? '支援自動效果結算' : '可使用手動輔助模式'}
             className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium ${
-              card.scripted
+              displayCard.scripted
                 ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
                 : 'bg-amber-500/15 text-amber-300 border border-amber-500/30'
             }`}
           >
-            {card.scripted ? <CheckCircle2 className="h-3 w-3" /> : <Wrench className="h-3 w-3" />}
-            {card.scripted ? '自動結算' : '手動輔助'}
+            {displayCard.scripted ? <CheckCircle2 className="h-3 w-3" /> : <Wrench className="h-3 w-3" />}
+            {displayCard.scripted ? '自動結算' : '手動輔助'}
           </span>
         </div>
 
         <div className="mt-2 flex flex-wrap gap-1.5 text-xs">
-          {card.costReserve !== null && (
+          {displayCard.costReserve !== null && (
             <span className="rounded bg-slate-800/90 px-2 py-0.5 text-sky-300">
-              Reserve: {card.costReserve}
+              Reserve: {displayCard.costReserve}
             </span>
           )}
-          {card.costMemory !== null && (
+          {displayCard.costMemory !== null && (
             <span className="rounded bg-slate-800/90 px-2 py-0.5 text-purple-300">
-              Memory: {card.costMemory}
+              Memory: {displayCard.costMemory}
             </span>
           )}
-          {card.level !== null && (
+          {displayCard.level !== null && (
             <span className="rounded bg-slate-800/90 px-2 py-0.5 text-[#4fd1c2]">
-              Lv.{card.level}
+              Lv.{displayCard.level}
             </span>
           )}
-          {card.power !== null && (
+          {displayCard.power !== null && (
             <span className="rounded bg-slate-800/90 px-2 py-0.5 text-rose-300">
-              PWR {card.power}
+              PWR {displayCard.power}
             </span>
           )}
-          {card.life !== null && (
+          {displayCard.life !== null && (
             <span className="rounded bg-slate-800/90 px-2 py-0.5 text-emerald-300">
-              LIFE {card.life}
+              LIFE {displayCard.life}
             </span>
           )}
           <span className="rounded bg-slate-800/90 px-2 py-0.5 text-slate-300">
-            {card.speed ? 'Fast (快速)' : 'Slow (慢速)'}
+            {displayCard.speed ? 'Fast (快速)' : 'Slow (慢速)'}
           </span>
         </div>
       </div>
@@ -120,14 +147,14 @@ export const CardInspector: React.FC<CardInspectorProps> = ({ card }) => {
             <Languages className="h-3.5 w-3.5" />
             中文說明
           </span>
-          {card.translation && (
+          {displayCard.translation && (
             <span className="rounded bg-slate-900/80 px-1.5 py-0.5 text-[10px] text-slate-300">
-              {card.translation.source === 'tcgtw' ? 'tcgtw 繁中圖鑑' : '規則詞庫'}
+              {displayCard.translation.source === 'tcgtw' ? 'tcgtw 繁中圖鑑' : '規則詞庫'}
             </span>
           )}
         </div>
         <p className="whitespace-pre-wrap text-sm leading-relaxed text-slate-100">
-          {card.translation?.effectZh || '（無特殊效果）'}
+          {displayCard.translation?.effectZh || '（無特殊效果）'}
         </p>
       </div>
 
@@ -135,7 +162,7 @@ export const CardInspector: React.FC<CardInspectorProps> = ({ card }) => {
       <div className="rounded-lg border border-slate-800 bg-slate-950/70 p-3">
         <div className="mb-1 text-xs font-semibold text-slate-400">英文原文</div>
         <p className="whitespace-pre-wrap text-xs leading-relaxed text-slate-300">
-          {card.effectRaw || card.effect || '(No card effect text)'}
+          {displayCard.effectRaw || displayCard.effect || '(No card effect text)'}
         </p>
       </div>
     </div>

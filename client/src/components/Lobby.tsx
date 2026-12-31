@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Swords, Plus, Lock, Users, KeyRound } from 'lucide-react';
+import { Swords, Plus, Lock, Users, KeyRound, Eye } from 'lucide-react';
 import type { RoomSummary } from '../types';
 
 interface LobbyProps {
@@ -94,6 +94,24 @@ export const Lobby: React.FC<LobbyProps> = ({
     const data = (await res.json()) as { ok?: boolean; roomId?: string; error?: string };
     if (!res.ok || !data.roomId) {
       setError(data.error || '加入房間失敗');
+      return;
+    }
+    onEnterRoom(data.roomId);
+  };
+
+  const handleSpectateRoom = async (targetRoomId: string, pwd?: string) => {
+    setError(null);
+    const res = await fetch(`/api/rooms/${encodeURIComponent(targetRoomId)}/spectate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        playerId,
+        password: pwd,
+      }),
+    });
+    const data = (await res.json()) as { ok?: boolean; roomId?: string; error?: string };
+    if (!res.ok || !data.roomId) {
+      setError(data.error || '進入觀戰失敗');
       return;
     }
     onEnterRoom(data.roomId);
@@ -219,25 +237,43 @@ export const Lobby: React.FC<LobbyProps> = ({
                       </span>
                     </div>
                     <p className="mt-0.5 text-xs text-slate-400">
-                      房主：{r.hostName} · 人數：{r.playerCount} / {r.maxPlayers} · 狀態：
+                      房主：{r.hostName} · 人數：{r.playerCount} / {r.maxPlayers}
+                      {(r.spectatorCount ?? 0) > 0 ? ` · 觀戰：${r.spectatorCount}` : ''} · 狀態：
                       {r.status === 'WAITING' ? '等待中' : r.status === 'PLAYING' ? '對戰中' : '已結束'}
                     </p>
                   </div>
 
-                  <button
-                    disabled={r.playerCount >= r.maxPlayers}
-                    onClick={() => {
-                      if (r.hasPassword) {
-                        const pwd = window.prompt('請輸入房間密碼：') ?? '';
-                        handleJoinRoom(r.id, pwd);
-                      } else {
-                        handleJoinRoom(r.id);
-                      }
-                    }}
-                    className="rounded-lg bg-[#2f9c8f] px-4 py-1.5 text-xs font-semibold text-white hover:bg-[#38b2a3] disabled:bg-slate-800 disabled:text-slate-500"
-                  >
-                    {r.playerCount >= r.maxPlayers ? '已滿' : '加入對戰'}
-                  </button>
+                  <div className="flex items-center gap-2">
+                    {r.status === 'WAITING' && r.playerCount < r.maxPlayers && (
+                      <button
+                        onClick={() => {
+                          if (r.hasPassword) {
+                            const pwd = window.prompt('請輸入房間密碼：') ?? '';
+                            handleJoinRoom(r.id, pwd);
+                          } else {
+                            handleJoinRoom(r.id);
+                          }
+                        }}
+                        className="rounded-lg bg-[#2f9c8f] px-4 py-1.5 text-xs font-semibold text-white hover:bg-[#38b2a3]"
+                      >
+                        {r.hasPassword ? '密碼加入' : '⚔️ 直接加入'}
+                      </button>
+                    )}
+                    <button
+                      onClick={() => {
+                        if (r.hasPassword) {
+                          const pwd = window.prompt('請輸入房間密碼以觀戰：') ?? '';
+                          handleSpectateRoom(r.id, pwd);
+                        } else {
+                          handleSpectateRoom(r.id);
+                        }
+                      }}
+                      className="inline-flex items-center gap-1 rounded-lg border border-sky-500/40 bg-sky-500/15 px-3 py-1.5 text-xs font-semibold text-sky-300 hover:bg-sky-500/25"
+                    >
+                      <Eye className="h-3.5 w-3.5" />
+                      觀戰
+                    </button>
+                  </div>
                 </div>
               ))}
             </div>
