@@ -762,16 +762,23 @@ export interface ParsedActivatedAbility {
   requiresSacrifice?: boolean;
   lineageReleaseCard?: CardInstance;
   requiredCounter?: { type: string; count: number };
+  deductCounterOnResolution?: boolean;
+  banishGraveyardFire?: number;
+  slowOnly?: boolean;
+  onceOnly?: boolean;
+  oncePerTurn?: boolean;
+  abilityIndex?: number;
   label: string;
   labelZh: string;
   effectClause: string;
 }
 
-export function getActivatedAbility(
+export function getActivatedAbilities(
   card: CardInstance,
   player?: PlayerState,
   state?: GameState
-): ParsedActivatedAbility | null {
+): ParsedActivatedAbility[] {
+  const results: ParsedActivatedAbility[] = [];
   // Check Lineage Release on Champion's inner lineage first (e.g. Guo Jia, Blessed Scion under Lv.3 Guo Jia, Heaven's Favored)
   if (card.types.includes('CHAMPION') && card.lineageCards && card.lineageCards.length > 1) {
     const innerLineage = card.lineageCards.slice(0, -1);
@@ -781,26 +788,26 @@ export function getActivatedAbility(
       const lrMatch = innerText.match(/Lineage Release\s*[—:-]\s*([^\n]+)/i);
       if (lrMatch) {
         const lrEffect = lrMatch[1].trim();
-        // If Guo Jia Blessed Scion's Lineage Release negates a stack item, only show when stack has items (or always allow checking on click if stack > 0)
         const needsStack = /\bnegate\b/i.test(lrEffect);
         if (!needsStack || !state || state.stack.length > 0) {
-          return {
+          results.push({
             costType: 'LINEAGE_RELEASE',
             reserveCost: 0,
             requiresRest: false,
             requiresBanish: false,
             lineageReleaseCard: inner,
+            abilityIndex: results.length,
             label: `Lineage Release (${inner.name}): ${lrEffect}`,
             labelZh: `血脈解放（放逐 ${inner.nameZh || inner.name}）`,
             effectClause: `LINEAGE_RELEASE::${inner.slug}::${lrEffect}`,
-          };
+          });
         }
       }
     }
   }
 
   const text = stripMarkdown(card.effect ?? '');
-  if (!text) return null;
+  if (!text) return results;
   const escaped = card.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const norm = text.replace(new RegExp(escaped, 'g'), 'CARDNAME');
 
@@ -810,15 +817,16 @@ export function getActivatedAbility(
     card.lineage?.includes('Diao Chan, Enchantress') ||
     /Inherited Effect\s*[—-]\s*\[REST\]:\s*Activate a Reaction Spell card from your memory/i.test(norm);
   if (hasDiaoChanInherited && card.types.includes('CHAMPION')) {
-    return {
+    results.push({
       costType: 'REST',
       reserveCost: 0,
       requiresRest: true,
       requiresBanish: false,
+      abilityIndex: results.length,
       label: 'Activate a Reaction Spell card from your memory (opponent turn only)',
       labelZh: '從記憶區施放一張 Reaction 法術（移除 glimmer 指示物）',
       effectClause: 'DIAO_CHAN_MEMORY_SPELL',
-    };
+    });
   }
 
   // Match lines like: "(6), [REST]: Transform..." or "(3), Banish CARDNAME: ..." or "Sacrifice CARDNAME: ..." or "[REST]: ..."
@@ -826,7 +834,6 @@ export function getActivatedAbility(
   for (const rawLine of lines) {
     const line = rawLine.trim();
     if (!line || /^(?:On Enter|On Attack|On Death|On Hit|On Leave)\b/i.test(line)) continue;
-    // Skip Lineage Release on a top-level Champion (Lineage Release ONLY works from inner lineage!)
     if (/^Lineage Release\b/i.test(line)) continue;
 
     if (player) {
@@ -847,6 +854,23 @@ export function getActivatedAbility(
     const numCostMatch = costPart.match(/\((\d+)\)/);
     if (!hasRest && !hasBanish && !hasSacrifice && !numCostMatch) continue;
 
+    // Enforce "Activate this ability only once." (e.g. Fabled Emerald Fatestone suppress ability)
+    const onceOnly = /Activate this ability only once\.(?!\s*per turn)/i.test(effectClause) && !/once per turn/i.test(effectClause);
+    if (onceOnly && (card.abilityActivationCount ?? 0) >= 1) continue;
+
+    const oncePerTurn = /Activate this ability only once per turn/i.test(effectClause);
+    const slowOnly = /at slow speed/i.test(effectClause);
+
+    // Check "Activate this ability only if there are N or more <type> counters on CARDNAME" (e.g. Craggy Fatestone)
+    const selfCtrReq = effectClause.match(
+      /Activate this ability only if there are (a|an|one|two|three|four|five|six|\d+) or more (\w+) counters? on CARDNAME/i
+    );
+    if (selfCtrReq) {
+      const needCtr = parseNum(selfCtrReq[1]);
+      const ctrType = selfCtrReq[2].toLowerCase();
+      if ((card.counters[ctrType] ?? 0) < needCtr) continue;
+    }
+
     // Check "Activate this ability only if you control three or more phantasias" (e.g. Crystalline Mirror)
     if (player) {
       const phanReqMatch = effectClause.match(
@@ -860,6 +884,12 @@ export function getActivatedAbility(
     }
 
     let reserveCost = numCostMatch ? parseInt(numCostMatch[1], 10) : 0;
+
+    // Apply "This ability costs (LV) less to activate" (e.g. Fatestone of Revelations)
+    if (player && /This ability costs \(?LV\)? less to activate/i.test(effectClause)) {
+      const champ = player.field.find((c) => c.instanceId === player.championInstanceId);
+      reserveCost = Math.max(0, reserveCost - (champ?.level ?? 0));
+    }
 
     // Apply "This ability costs (X) less to activate the first time you activate it."
     const firstTimeMatch = effectClause.match(
@@ -884,39 +914,79 @@ export function getActivatedAbility(
       }
     }
 
-    // Check "remove X <type> counters from your champion" requirement inside effectClause
+    // Check "Banish two fire element cards from your graveyard" in costPart (e.g. Fatestone of Unrelenting)
+    let banishGraveyardFire: number | undefined;
+    const banFireM = costPart.match(/Banish (a|an|one|two|three|four|\d+) fire element cards? from your graveyard/i);
+    if (banFireM) {
+      banishGraveyardFire = parseNum(banFireM[1]);
+    }
+
+    // Check "remove X <type> counters from your champion" requirement inside effectClause OR costPart
     let requiredCounter: { type: string; count: number } | undefined;
-    const remCounterMatch = effectClause.match(
+    let deductCounterOnResolution = false;
+    const costCounterMatch = costPart.match(
       /remove (a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+) (\w+) counters? from your champion/i
     );
-    if (remCounterMatch) {
+    const effCounterMatch = effectClause.match(
+      /remove (a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+) (\w+) counters? from your champion/i
+    );
+    if (costCounterMatch) {
       requiredCounter = {
-        count: parseNum(remCounterMatch[1]),
-        type: remCounterMatch[2].toLowerCase(),
+        count: parseNum(costCounterMatch[1]),
+        type: costCounterMatch[2].toLowerCase(),
       };
+      deductCounterOnResolution = false;
+    } else if (effCounterMatch) {
+      requiredCounter = {
+        count: parseNum(effCounterMatch[1]),
+        type: effCounterMatch[2].toLowerCase(),
+      };
+      // "You may remove N quest counters from your champion. If you do, wake up and transform CARDNAME."
+      // MUST deduct during resolution (NOT upfront on activation!), otherwise double-deduction breaks transform!
+      deductCounterOnResolution = /\bYou may remove\b/i.test(effectClause);
     }
 
     const costType = hasBanish ? 'BANISH' : hasSacrifice ? 'SACRIFICE' : hasRest ? 'REST' : 'NONE';
-    return {
+    const isTransform = /\btransform\b/i.test(effectClause);
+    results.push({
       costType,
       reserveCost,
       requiresRest: hasRest,
       requiresBanish: hasBanish,
       requiresSacrifice: hasSacrifice,
       requiredCounter,
+      deductCounterOnResolution,
+      banishGraveyardFire,
+      slowOnly,
+      onceOnly,
+      oncePerTurn,
+      abilityIndex: results.length,
       label: effectClause,
-      labelZh: hasBanish
-        ? '放逐發動效果'
-        : hasSacrifice
-          ? '犧牲發動效果'
-          : hasRest
-            ? '橫置發動效果'
-            : '發動效果',
+      labelZh: isTransform
+        ? '🔄 翻面轉化'
+        : hasBanish
+          ? '放逐發動效果'
+          : hasSacrifice
+            ? '犧牲發動效果'
+            : hasRest
+              ? '橫置發動效果'
+              : '發動效果',
       effectClause,
-    };
+    });
   }
 
-  return null;
+  return results;
+}
+
+export function getActivatedAbility(
+  card: CardInstance,
+  player?: PlayerState,
+  state?: GameState,
+  abilityIndex = 0
+): ParsedActivatedAbility | null {
+  const list = getActivatedAbilities(card, player, state);
+  if (list.length === 0) return null;
+  return list[abilityIndex] ?? list[0];
 }
 
 const CUSTOM_EFFECTS: Record<string, EffectHandler> = {
@@ -1081,7 +1151,28 @@ const CUSTOM_EFFECTS: Record<string, EffectHandler> = {
       );
     }
   },
-  'coiled-fatestone': ({ state, source, controllerId, dealDamage, transformCard, addLog }) => {
+  'coiled-fatestone': ({ state, controllerId, drawCards, addLog }) => {
+    // Official On Enter: Discard two cards at random. For each fire element card discarded this way, draw a card.
+    const player = state.players[controllerId];
+    if (!player) return;
+    let fireCount = 0;
+    const discardedNames: string[] = [];
+    for (let i = 0; i < 2 && player.hand.length > 0; i++) {
+      const idx = Math.floor(Math.random() * player.hand.length);
+      const [d] = player.hand.splice(idx, 1);
+      d.zone = 'graveyard';
+      player.graveyard.push(d);
+      discardedNames.push(d.nameZh || d.name);
+      if (d.elements.some((e) => e.toUpperCase() === 'FIRE')) fireCount++;
+    }
+    if (fireCount > 0) drawCards(controllerId, fireCount);
+    addLog(
+      `Coiled Fatestone (On Enter): discarded ${discardedNames.length} card(s) at random (${fireCount} fire -> drew ${fireCount}).`,
+      `Coiled Fatestone【進場時】：隨機棄置 ${discardedNames.join('、') || '0 張牌'}（含 ${fireCount} 張火屬性 → 抽 ${fireCount} 張牌）！`,
+      controllerId
+    );
+  },
+  'coiled-fatestone-ability': ({ state, source, controllerId, dealDamage, transformCard, addLog }) => {
     // Activated ability handler for Coiled Fatestone
     for (const pid of state.playerOrder) {
       const cid = state.players[pid]?.championInstanceId;
@@ -1100,7 +1191,11 @@ const CUSTOM_EFFECTS: Record<string, EffectHandler> = {
       }
     }
   },
-  'idle-fatestone': ({ state, source, controllerId, transformCard, revealCards, addLog }) => {
+  'idle-fatestone': ({ controllerId, openDeckView }) => {
+    // Official On Enter: Look at the top four cards of your deck and then put them back in any order (PRIVATE — NOT public Reveal!)
+    openDeckView(controllerId, 4, 'TOP_ONLY', 'Idle Fatestone', 0);
+  },
+  'idle-fatestone-ability': ({ state, source, controllerId, transformCard, revealCards, addLog }) => {
     const player = state.players[controllerId];
     if (!player || player.mainDeck.length === 0) return;
     const top = player.mainDeck[0];
@@ -1878,7 +1973,7 @@ const CUSTOM_EFFECTS: Record<string, EffectHandler> = {
       filterLabelZh: '非勇者進場觸發',
     });
   },
-  'arisanna-lucent-arbiter': ({ state, controllerId, revealCards, onNegated, addLog }) => {
+  'arisanna-lucent-arbiter-ability': ({ state, controllerId, revealCards, onNegated, addLog }) => {
     const player = state.players[controllerId];
     if (!player || player.mainDeck.length === 0) return;
     const top = player.mainDeck[0];
@@ -1914,7 +2009,7 @@ const CUSTOM_EFFECTS: Record<string, EffectHandler> = {
       );
     }
   },
-  'enfeebling-orb': ({ state, controllerId, openCardSelect, addLog }) => {
+  'enfeebling-orb-ability': ({ state, controllerId, openCardSelect, addLog }) => {
     const oppId = state.playerOrder.find((id) => id !== controllerId);
     const opp = oppId ? state.players[oppId] : undefined;
     if (!opp || opp.hand.length === 0) {
@@ -2274,8 +2369,8 @@ const CUSTOM_EFFECTS: Record<string, EffectHandler> = {
     const oppId = state.playerOrder.find((id) => id !== controllerId);
     const opp = oppId ? state.players[oppId] : undefined;
     if (!opp) return;
-    const combined = [...opp.hand, ...opp.memory];
-    revealCards(controllerId, 'Regal Inquisition', combined, `檢視對手手牌與記憶區共 ${combined.length} 張牌`);
+    // Official text: "Look at target opponent's hand and memory" (private look, NOT public Reveal!).
+    // Only the replacement card drawn from top of opponent's deck is publicly revealed ("that opponent reveals the top card of their deck").
     const pick = opp.hand[0] ?? opp.memory[0];
     if (pick) {
       const z = opp.hand.includes(pick) ? 'hand' : 'memory';
@@ -2286,13 +2381,13 @@ const CUSTOM_EFFECTS: Record<string, EffectHandler> = {
         opp.graveyard.push(pick);
         if (opp.mainDeck.length > 0) {
           const top = opp.mainDeck.shift()!;
-          top.zone = 'memory';
-          opp.memory.push(top);
-          revealCards(opp.id, 'Regal Inquisition', [top], `展示牌庫頂 ${top.nameZh} 並置入記憶區`);
+          top.zone = 'hand';
+          opp.hand.push(top);
+          revealCards(opp.id, 'Regal Inquisition', [top], `因 Regal Inquisition 棄牌，對手展示牌庫頂 ${top.nameZh} 並加入手牌`);
         }
         addLog(
-          `Regal Inquisition: discarded ${pick.name} from opponent's ${z} and replaced into memory.`,
-          `Regal Inquisition：從對手${z === 'hand' ? '手牌' : '記憶區'}棄置 ${pick.nameZh}，對手改將牌庫頂置入記憶區！`,
+          `Regal Inquisition: discarded ${pick.name} from opponent's ${z}; opponent revealed top card into hand.`,
+          `Regal Inquisition：從對手${z === 'hand' ? '手牌' : '記憶區'}棄置 ${pick.nameZh}，對手展示牌庫頂牌加入手牌！`,
           controllerId
         );
       }
@@ -2785,6 +2880,40 @@ export function resolveEffectClause(rawClause: string, ctx: EffectContext, skipY
           player.banishment.push(b);
           paidCost = true;
         }
+      } else if (/^remove (a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+) (\w+) counters? from your champion$/i.test(costAction)) {
+        const rm = costAction.match(/^remove (a|an|one|two|three|four|five|six|seven|eight|nine|ten|\d+) (\w+) counters? from your champion$/i)!;
+        const need = parseNum(rm[1]);
+        const ctype = rm[2].toLowerCase();
+        const champ = player.field.find((c) => c.instanceId === player.championInstanceId);
+        const have = champ?.counters[ctype] ?? 0;
+        if (champ && have >= need) {
+          champ.counters[ctype] = have - need;
+          ctx.addLog(
+            `${stackItem.name}: removed ${need} ${ctype} counter(s) from ${champ.name}.`,
+            `${stackItem.nameZh}：從 ${champ.nameZh} 移除 ${need} 個 ${ctype} 指示物（剩餘 ${champ.counters[ctype]} 個）！`,
+            controllerId
+          );
+          paidCost = true;
+        }
+      } else if (/^reveal (a|an|one|two|three|four|\d+) (.+?) cards? from your hand/i.test(costAction)) {
+        const rvM = costAction.match(/^reveal (a|an|one|two|three|four|\d+) (.+?) cards? from your hand/i)!;
+        const need = parseNum(rvM[1]);
+        const filterStr = rvM[2].toUpperCase();
+        const pool = [...player.hand, ...(/and\/or memory/i.test(costAction) ? player.memory : [])].filter((c) =>
+          filterStr.split(/\s+AND\/OR\s+|\s+OR\s+|\s+/).some(
+            (w) => w.length > 2 && (c.subtypes.includes(w) || c.types.includes(w) || c.elements.includes(w) || c.name.toUpperCase().includes(w))
+          )
+        );
+        if (pool.length >= need) {
+          const picked = pool.slice(0, need);
+          ctx.revealCards(
+            controllerId,
+            stackItem.nameZh || stackItem.name,
+            picked,
+            `展示 ${picked.length} 張符合條件的牌：${picked.map((c) => c.nameZh || c.name).join('、')}`
+          );
+          paidCost = true;
+        }
       } else if (/^discard (?:a|an|one) card/i.test(costAction) && player.hand.length > 0) {
         const [d] = player.hand.splice(0, 1);
         d.zone = 'graveyard';
@@ -2807,8 +2936,9 @@ export function resolveEffectClause(rawClause: string, ctx: EffectContext, skipY
     return true;
   }
 
-  // 0c. Public Reveal clauses (ensure ALL Reveal effects show cards to both players!)
-  const revTopMatch = clause.match(/reveal the top (a|an|one|two|three|four|five|six|\d+)?\s*cards? of your deck/i);
+  // 0c. Public Reveal clauses (ONLY trigger when an imperative Reveal instruction actually resolves — never on Look/Glimpse/unaccepted You may!)
+  const isImperativeReveal = !/^if\s+/i.test(strippedYouMay) && !/^whenever\s+/i.test(strippedYouMay) && !/^you may\s+/i.test(strippedYouMay);
+  const revTopMatch = isImperativeReveal ? clause.match(/reveal the top (a|an|one|two|three|four|five|six|\d+)?\s*cards? of your deck/i) : null;
   if (revTopMatch) {
     const player = state.players[controllerId];
     const cnt = revTopMatch[1] ? parseNum(revTopMatch[1]) : 1;
@@ -2823,7 +2953,7 @@ export function resolveEffectClause(rawClause: string, ctx: EffectContext, skipY
       resolvedAny = true;
     }
   }
-  if (/reveal all cards in your memory/i.test(clause)) {
+  if (isImperativeReveal && /reveal all cards in your memory/i.test(clause)) {
     const player = state.players[controllerId];
     if (player) {
       ctx.revealCards(
@@ -2835,7 +2965,7 @@ export function resolveEffectClause(rawClause: string, ctx: EffectContext, skipY
       resolvedAny = true;
     }
   }
-  if (/reveal a card (?:at random )?from your memory/i.test(clause)) {
+  if (isImperativeReveal && /reveal a card (?:at random )?from your memory/i.test(clause)) {
     const player = state.players[controllerId];
     if (player && player.memory.length > 0) {
       const pick = player.memory[Math.floor(Math.random() * player.memory.length)];
@@ -3368,7 +3498,7 @@ export function resolveEffectClause(rawClause: string, ctx: EffectContext, skipY
   // 7g. Transform, Empower, Negate, & Keyword / Status grants
   if (/\btransform\b/i.test(clause)) {
     const targetId = ctx.source?.instanceId ?? stackItem.targetIds[0];
-    const wakeUp = /wake up and transform/i.test(clause);
+    const wakeUp = /wake up and transform|transform[\s\S]{0,25}then wake it up/i.test(clause);
     if (targetId && ctx.transformCard(targetId, wakeUp)) {
       resolvedAny = true;
     }
@@ -4114,16 +4244,15 @@ export function resolveAutomaticEffect(ctx: EffectContext): boolean {
       resolveEffectClause(lrEffect || '', ctx);
       return true;
     }
-    if (slug === 'coiled-fatestone' || slug === 'idle-fatestone' || slug === 'enfeebling-orb' || slug === 'arisanna-lucent-arbiter') {
-      CUSTOM_EFFECTS[slug](ctx);
-      return true;
-    }
-    if (slug === 'fatestone-of-heaven') {
-      CUSTOM_EFFECTS['fatestone-of-heaven-ability'](ctx);
-      return true;
-    }
-    if (slug === 'avatar-of-byakko') {
-      CUSTOM_EFFECTS['avatar-of-byakko-ability'](ctx);
+    if (
+      slug === 'coiled-fatestone' ||
+      slug === 'idle-fatestone' ||
+      slug === 'enfeebling-orb' ||
+      slug === 'arisanna-lucent-arbiter' ||
+      slug === 'fatestone-of-heaven' ||
+      slug === 'avatar-of-byakko'
+    ) {
+      CUSTOM_EFFECTS[`${slug}-ability`](ctx);
       return true;
     }
     const ok = resolveEffectClause(abClause, ctx);

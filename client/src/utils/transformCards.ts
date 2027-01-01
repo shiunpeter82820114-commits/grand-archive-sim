@@ -8,6 +8,8 @@ export interface TransformBackFace {
   subtypes: string[];
   classes: string[];
   elements: string[];
+  costMemory?: number | null;
+  costReserve?: number | null;
   power: number | null;
   life: number | null;
   level: number | null;
@@ -15,6 +17,8 @@ export interface TransformBackFace {
   effect: string | null;
   effectZh: string | null;
   imageUrl: string;
+  faceSide?: 'FRONT' | 'BACK';
+  partnerSlug?: string;
 }
 
 let transformCache: Record<string, TransformBackFace> | null = null;
@@ -50,6 +54,8 @@ export function backFaceToCardData(front: CardData, back: TransformBackFace): Ca
     subtypes: back.subtypes,
     classes: back.classes,
     elements: back.elements,
+    costMemory: back.costMemory !== undefined ? back.costMemory : front.costMemory,
+    costReserve: back.costReserve !== undefined ? back.costReserve : front.costReserve,
     power: back.power,
     life: back.life,
     level: back.level,

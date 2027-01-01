@@ -75,17 +75,27 @@ export const CardModal: React.FC<CardModalProps> = ({ card, onClose }) => {
         {/* Left: High-res 63/88 Card Image + Edition Switcher */}
         <div className="flex flex-col items-center gap-3 md:col-span-5">
           {backFace && (
-            <button
-              onClick={() => setShowBack((v) => !v)}
-              className={`inline-flex w-full max-w-[300px] items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold transition ${
-                showBack
-                  ? 'border-amber-400 bg-amber-500/20 text-amber-200'
-                  : 'border-[#4fd1c2]/50 bg-[#2f9c8f]/20 text-[#4fd1c2] hover:bg-[#2f9c8f]/30'
-              }`}
-            >
-              <RefreshCw className="h-3.5 w-3.5" />
-              {showBack ? `返回正面：${card.name}` : `🔄 預覽翻面：${backFace.nameZh || backFace.name}`}
-            </button>
+            <div className="flex w-full max-w-[300px] flex-col gap-1">
+              <div className="flex items-center justify-between text-[11px] font-semibold text-slate-400">
+                <span>🔄 雙面轉化卡</span>
+                <span className={showBack ? 'text-amber-300' : 'text-[#4fd1c2]'}>
+                  目前：{showBack ? (backFace.faceSide === 'FRONT' ? '原本正面' : '翻面（背面）') : (backFace.faceSide === 'FRONT' ? '目前翻面（背面）' : '原本正面')}
+                </span>
+              </div>
+              <button
+                onClick={() => setShowBack((v) => !v)}
+                className={`inline-flex w-full items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold transition ${
+                  showBack
+                    ? 'border-amber-400 bg-amber-500/20 text-amber-200 hover:bg-amber-500/30'
+                    : 'border-[#4fd1c2]/50 bg-[#2f9c8f]/20 text-[#4fd1c2] hover:bg-[#2f9c8f]/30'
+                }`}
+              >
+                <RefreshCw className="h-3.5 w-3.5" />
+                {showBack
+                  ? `🔄 返回${backFace.faceSide === 'FRONT' ? '目前翻面' : '原本正面'}：${card.translation?.nameZh || card.name}`
+                  : `🔄 檢視${backFace.faceSide === 'FRONT' ? '原本正面' : '翻面（背面）'}：${backFace.nameZh || backFace.name}`}
+              </button>
+            </div>
           )}
           <div className="w-full max-w-[300px] overflow-hidden rounded-xl border border-slate-700 bg-slate-950 shadow-xl aspect-[63/88]">
             {displayImg ? (

@@ -618,6 +618,39 @@ export class GameEngine {
       for (const f of [...pl.field]) {
         if (f.instanceId === enteredCard.instanceId && f.slug !== 'meadowbloom-dryad') continue;
 
+        // Wildgrowth Fatestone: "[Guo Jia Bonus] Whenever another wind element object enters the field under your control, put a buff counter on Wildgrowth Fatestone. Then if there are six or more buff counters on Wildgrowth Fatestone, you may transform it."
+        if (
+          f.slug === 'wildgrowth-fatestone' &&
+          pid === controllerId &&
+          enteredCard.instanceId !== f.instanceId &&
+          enteredCard.elements.some((e) => e.toUpperCase() === 'WIND')
+        ) {
+          const champ = pl.field.find((c) => c.instanceId === pl.championInstanceId);
+          if (champ && /Guo Jia/i.test(champ.name)) {
+            f.counters['buff'] = (f.counters['buff'] ?? 0) + 1;
+            this.addLog(
+              state,
+              `Wildgrowth Fatestone: gained 1 buff counter (${f.counters['buff']}/6).`,
+              `Wildgrowth Fatestone 觸發：放置 1 個 buff 指示物（${f.counters['buff']}/6）！`,
+              pid
+            );
+            if (f.counters['buff'] >= 6) {
+              this.openChoice(
+                state,
+                pid,
+                'you-may-transform',
+                'Wildgrowth Fatestone',
+                'Wildgrowth Fatestone 已有 6 個以上 buff 指示物！是否將其轉化翻面為 Elder Mandrill？',
+                [
+                  { id: 'yes', label: '是，轉化翻面為 Elder Mandrill' },
+                  { id: 'no', label: '否，保持現狀' },
+                ],
+                { sourceInstanceId: f.instanceId }
+              );
+            }
+          }
+        }
+
         // Crystalline Mirror: "Whenever a phantasia enters the field under your control, glimpse 1."
         if (
           f.slug === 'crystalline-mirror' &&
@@ -631,38 +664,6 @@ export class GameEngine {
             `Crystalline Mirror 觸發（幻象 ${enteredCard.nameZh} 進場）→ 窺視 1（Glimpse 1）！`,
             pid
           );
-        }
-
-        // Wildgrowth Fatestone: "[Guo Jia Bonus] Whenever another wind element object enters the field under your control, put a buff counter on Wildgrowth Fatestone. Then if 6+, you may transform it."
-        if (
-          f.slug === 'wildgrowth-fatestone' &&
-          pid === controllerId &&
-          enteredCard.elements.some((e) => e.toUpperCase() === 'WIND')
-        ) {
-          const champ = pl.field.find((c) => c.instanceId === pl.championInstanceId);
-          if (champ && /Guo Jia/i.test(champ.name)) {
-            f.counters['buff'] = (f.counters['buff'] ?? 0) + 1;
-            this.addLog(
-              state,
-              `Wildgrowth Fatestone: wind object entered -> buff counter (${f.counters['buff']}/6).`,
-              `Wildgrowth Fatestone 觸發（風屬性物件進場）：放置 1 個 buff 指示物（${f.counters['buff']}/6）！`,
-              pid
-            );
-            if (f.counters['buff'] >= 6) {
-              this.openChoice(
-                state,
-                pid,
-                'wildgrowth-fatestone-transform',
-                'Wildgrowth Fatestone',
-                `Wildgrowth Fatestone 已有 ${f.counters['buff']} 個 buff 指示物，是否立即轉化？`,
-                [
-                  { id: 'yes', label: '是，立即轉化' },
-                  { id: 'no', label: '否，暫不轉化' },
-                ],
-                { sourceInstanceId: f.instanceId }
-              );
-            }
-          }
         }
 
         // Wildgrowth Feline: "[Class Bonus] Whenever another Animal and/or Beast ally enters under your control, put a buff counter on CARDNAME."
@@ -1628,6 +1629,39 @@ export class GameEngine {
           playerId
         );
       }
+    } else if (slug === 'you-may-transform') {
+      const srcId = typeof payload?.sourceInstanceId === 'string' ? payload.sourceInstanceId : '';
+      const costType = typeof payload?.costType === 'string' ? payload.costType : '';
+      if (optionId === 'yes' && srcId) {
+        let paid = true;
+        if (costType === 'pay_3') {
+          if (player.hand.length >= 3) {
+            for (let i = 0; i < 3; i++) {
+              const c = player.hand.pop()!;
+              c.zone = 'memory';
+              player.memory.push(c);
+            }
+          } else {
+            paid = false;
+          }
+        } else if (costType === 'banish_fm_gy') {
+          const fmIdx = player.graveyard.findIndex((g) => hasKeyword(g, 'Floating Memory'));
+          if (fmIdx >= 0) {
+            const [b] = player.graveyard.splice(fmIdx, 1);
+            b.zone = 'banishment';
+            player.banishment.push(b);
+          } else {
+            paid = false;
+          }
+        }
+        if (paid) {
+          this.transformCard(state, srcId, Boolean(payload?.wakeUp));
+        } else {
+          this.addLog(state, `${sourceName}: could not pay transform cost.`, `${sourceName}：資源不足，無法轉化翻面。`, playerId);
+        }
+      } else {
+        this.addLog(state, `${sourceName}: declined transform.`, `${sourceName}：選擇不進行轉化翻面。`, playerId);
+      }
     }
     return { ok: true };
   }
@@ -2378,6 +2412,28 @@ export class GameEngine {
         `${sourceName} 對 ${found.card.nameZh} 造成了 ${finalDmg} 點傷害。`,
         found.player.id
       );
+      // Fabled Ruby Fatestone: "[Guo Jia Bonus] Whenever non-combat damage is dealt to one or more units by a fire element source you control, put a quest counter on your champion."
+      if (!isCombatDamage) {
+        for (const pid of state.playerOrder) {
+          const pl = state.players[pid];
+          if (!pl?.field.some((f) => f.slug === 'fabled-ruby-fatestone')) continue;
+          const ch = pl.field.find((c) => c.instanceId === pl.championInstanceId);
+          if (!ch || !/Guo Jia/i.test(ch.name)) continue;
+          const isFireSrc =
+            /fabled ruby|fire|flame|blaze|ember|cinder|burn|lava|coiled|unrelenting|combustible/i.test(sourceName) ||
+            pl.field.some((f) => f.name === sourceName && f.elements.includes('FIRE')) ||
+            pl.graveyard.some((f) => f.name === sourceName && f.elements.includes('FIRE'));
+          if (isFireSrc) {
+            ch.counters['quest'] = (ch.counters['quest'] ?? 0) + 1;
+            this.addLog(
+              state,
+              `Fabled Ruby Fatestone: non-combat fire damage -> +1 quest counter on ${ch.name}.`,
+              `Fabled Ruby Fatestone 觸發：火屬性非戰鬥傷害，在 ${ch.nameZh} 身上放置 1 個 quest 指示物！`,
+              pid
+            );
+          }
+        }
+      }
       this.checkStateBasedActions(state);
     }
   }
@@ -2472,6 +2528,33 @@ export class GameEngine {
         const totalLife = (card.life ?? 0) + card.lifeMod + linkLifeBonus;
         if (card.types.includes('CHAMPION')) {
           if (totalLife > 0 && card.damage >= totalLife) {
+            // Lu Bu, Indomitable Titan: "[Diao Chan Bonus] If your champion would die with exactly 32 damage counters, banish them, transform Lu Bu, and destroy all other objects you control instead."
+            const luBu =
+              card.damage === 32 && /Diao Chan/i.test(card.name)
+                ? player.field.find((f) => f.slug === 'lu-bu-indomitable-titan')
+                : undefined;
+            if (luBu) {
+              const cIdx = player.field.indexOf(card);
+              if (cIdx >= 0) {
+                player.field.splice(cIdx, 1);
+                card.zone = 'banishment';
+                player.banishment.push(card);
+              }
+              for (const other of [...player.field]) {
+                if (other.instanceId !== luBu.instanceId) {
+                  this.moveUnitToZone(state, other.instanceId, 'graveyard', false);
+                }
+              }
+              this.transformCard(state, luBu.instanceId, true);
+              player.championInstanceId = luBu.instanceId;
+              this.addLog(
+                state,
+                'Lu Bu, Indomitable Titan (Diao Chan Bonus): 32 damage replacement triggered -> transformed into Lu Bu, Wrath Incarnate!',
+                '呂布（貂蟬加成）：勇者剛好承受 32 點傷害，替代放逐勇者並轉化翻面為 Lu Bu, Wrath Incarnate！',
+                pid
+              );
+              continue;
+            }
             player.lost = true;
             const other = state.playerOrder.find((id) => id !== pid) ?? null;
             state.winnerId = other;
@@ -2564,6 +2647,24 @@ export class GameEngine {
           const deathMatch = (ally.effect ?? '').match(/(?:On Death|On Destroy)\s*:\s*([^\n]+)/i);
           if (deathMatch && destZone === 'graveyard') {
             this.resolveTriggerClause(state, ally, pid, deathMatch[1], 'On Death');
+          }
+          // Companion Fatestone: "Whenever a Fatebound ally you control dies, you may transform CARDNAME."
+          if (destZone === 'graveyard' && ally.types.includes('ALLY') && ally.subtypes.includes('FATEBOUND')) {
+            const comp = player.field.find((f) => f.slug === 'companion-fatestone');
+            if (comp) {
+              this.openChoice(
+                state,
+                pid,
+                'you-may-transform',
+                'Companion Fatestone',
+                `Fatebound 盟友「${ally.nameZh}」死亡！是否將 Companion Fatestone 轉化翻面為 Fatebound Caracal？`,
+                [
+                  { id: 'yes', label: '是，轉化翻面為 Fatebound Caracal' },
+                  { id: 'no', label: '否，保持現狀' },
+                ],
+                { sourceInstanceId: comp.instanceId }
+              );
+            }
           }
           const leaveMatch = (ally.effect ?? '').match(/On Leave\s*:\s*([^\n]+)/i);
           if (leaveMatch) {
@@ -2812,6 +2913,19 @@ export class GameEngine {
         const [card] = player.graveyard.splice(idx, 1);
         card.zone = 'banishment';
         player.banishment.push(card);
+        // Pelagic Fatestone: "[Guo Jia Bonus] Whenever this card is banished from your graveyard to pay for a memory cost, put it onto the field transformed."
+        if (card.slug === 'pelagic-fatestone') {
+          const champ = player.field.find((c) => c.instanceId === player.championInstanceId);
+          if (champ && /Guo Jia/i.test(champ.name)) {
+            const bIdx = player.banishment.indexOf(card);
+            if (bIdx >= 0) player.banishment.splice(bIdx, 1);
+            card.zone = 'field';
+            card.rested = false;
+            player.field.push(card);
+            this.transformCard(state, card.instanceId, true);
+            this.triggerOnObjectEntered(state, playerId, card);
+          }
+        }
       }
     }
 
@@ -2860,6 +2974,19 @@ export class GameEngine {
         const [card] = player.graveyard.splice(idx, 1);
         card.zone = 'banishment';
         player.banishment.push(card);
+        // Pelagic Fatestone: "[Guo Jia Bonus] Whenever this card is banished from your graveyard to pay for a memory cost, put it onto the field transformed."
+        if (card.slug === 'pelagic-fatestone') {
+          const champ = player.field.find((c) => c.instanceId === player.championInstanceId);
+          if (champ && /Guo Jia/i.test(champ.name)) {
+            const bIdx = player.banishment.indexOf(card);
+            if (bIdx >= 0) player.banishment.splice(bIdx, 1);
+            card.zone = 'field';
+            card.rested = false;
+            player.field.push(card);
+            this.transformCard(state, card.instanceId, true);
+            this.triggerOnObjectEntered(state, playerId, card);
+          }
+        }
       }
     }
 
@@ -3214,9 +3341,26 @@ export class GameEngine {
       },
     };
 
+    state.revealedCards = null;
     state.stack.push(stackItem);
     state.consecutivePasses = 0;
     this.addLog(state, stackItem.description, stackItem.descriptionZh, playerId);
+
+    // Fatestone of Balance: "[Guo Jia Bonus] Whenever an opponent activates a card, if that opponent has exactly three cards in their memory, transform Fatestone of Balance."
+    if (player.memory.length === 3) {
+      for (const oppId of state.playerOrder) {
+        if (oppId === playerId) continue;
+        const oppPl = state.players[oppId];
+        const oppChamp = oppPl?.field.find((c) => c.instanceId === oppPl.championInstanceId);
+        if (oppChamp && /Guo Jia/i.test(oppChamp.name)) {
+          for (const fb of [...oppPl.field]) {
+            if (fb.slug === 'fatestone-of-balance') {
+              this.transformCard(state, fb.instanceId, false);
+            }
+          }
+        }
+      }
+    }
 
     // Official Keyword #27: Prepare N optional additional cost
     const prepMatch = (played.effect ?? '').replace(/\*\*/g, '').match(/\bPrepare (\d+)\b/i);
@@ -3339,9 +3483,28 @@ export class GameEngine {
       }
     }
 
+    state.revealedCards = null;
     const memoryCost = calculateEffectiveCost(player, card, 'MATERIALIZE', state);
     const payRes = this.payMemoryCost(state, playerId, memoryCost, floatingGraveyardIds);
     if (!payRes.ok) return payRes;
+
+    // Craggy Fatestone: "Whenever an opponent materializes a card with memory cost 0, put a buff counter on Craggy Fatestone."
+    if ((card.costMemory ?? 0) === 0) {
+      for (const oppId of state.playerOrder) {
+        if (oppId === playerId) continue;
+        for (const cf of state.players[oppId].field) {
+          if (cf.slug === 'craggy-fatestone') {
+            cf.counters['buff'] = (cf.counters['buff'] ?? 0) + 1;
+            this.addLog(
+              state,
+              `Craggy Fatestone: opponent materialized a 0-memory card -> +1 buff counter (${cf.counters['buff']}).`,
+              `Craggy Fatestone 觸發：對手物質化記憶費用 0 的牌，放置 1 個 buff 指示物（目前 ${cf.counters['buff']} 個）！`,
+              oppId
+            );
+          }
+        }
+      }
+    }
 
     const [matCard] = player.materialDeck.splice(matIdx, 1);
     if (isActivatingFromMat && /enters the field\s*\*?\*?ephemeral/i.test(matCard.effect ?? '')) {
@@ -3374,6 +3537,7 @@ export class GameEngine {
       payload: { card: matCard },
     };
 
+    state.revealedCards = null;
     state.stack.push(stackItem);
     state.consecutivePasses = 0;
     this.addLog(state, stackItem.description, stackItem.descriptionZh, playerId);
@@ -3566,12 +3730,14 @@ export class GameEngine {
     cardInstanceId: string,
     targetIds: string[] = [],
     handCostIds: string[] = [],
-    reservableIds: string[] = []
+    reservableIds: string[] = [],
+    abilityIndex = 0
   ): { ok: boolean; error?: string } {
     if (state.winnerId) return { ok: false, error: 'Game is already finished.' };
     if (state.priorityPlayerId !== playerId) {
       return { ok: false, error: '目前不是你的響應時機 (Opportunity)。' };
     }
+    state.revealedCards = null;
     const topStack = state.stack[state.stack.length - 1];
     if (topStack?.cardSnapshot && hasKeyword(topStack.cardSnapshot, 'Interdiction')) {
       return { ok: false, error: '堆疊頂端卡牌具有「Interdiction」，所有玩家無法回應！請讓過結算。' };
@@ -3583,8 +3749,11 @@ export class GameEngine {
     const card = player.field[idx];
     const prideCheck = this.checkPrideObeys(player, card);
     if (!prideCheck.ok) return prideCheck;
-    const ability = getActivatedAbility(card, player, state);
+    const ability = getActivatedAbility(card, player, state, abilityIndex);
     if (!ability) return { ok: false, error: '此卡沒有可自動發動的主動能力。' };
+    if (ability.slowOnly && (state.activePlayerId !== playerId || state.phase !== 'MAIN' || state.stack.length > 0)) {
+      return { ok: false, error: '此異能只能在自己回合的 Main Phase 且堆疊為空時以慢速啟動！' };
+    }
 
     const isAsSpell = /\bAs a Spell\b/i.test(ability.effectClause);
     for (const tid of targetIds) {
@@ -3710,7 +3879,29 @@ export class GameEngine {
           error: `指示物不足！需要移除 ${ability.requiredCounter.count} 個 ${ability.requiredCounter.type} 指示物（目前僅有 ${have} 個）。`,
         };
       }
-      champ.counters[ability.requiredCounter.type] = have - ability.requiredCounter.count;
+      // Only deduct upfront if counter removal is a direct activation cost; if "You may remove ..." is in effectClause, deduct cleanly during resolution!
+      if (!ability.deductCounterOnResolution) {
+        champ.counters[ability.requiredCounter.type] = have - ability.requiredCounter.count;
+      }
+    }
+
+    if (ability.banishGraveyardFire && ability.banishGraveyardFire > 0) {
+      const fireGy = player.graveyard.filter((g) => g.elements.some((e) => e.toUpperCase() === 'FIRE'));
+      if (fireGy.length < ability.banishGraveyardFire) {
+        return {
+          ok: false,
+          error: `墓地火屬性牌不足！需要放逐 ${ability.banishGraveyardFire} 張火屬性牌（目前僅有 ${fireGy.length} 張）。`,
+        };
+      }
+      for (let i = 0; i < ability.banishGraveyardFire; i++) {
+        const targetFire = fireGy[i];
+        const gIdx = player.graveyard.indexOf(targetFire);
+        if (gIdx >= 0) {
+          player.graveyard.splice(gIdx, 1);
+          targetFire.zone = 'banishment';
+          player.banishment.push(targetFire);
+        }
+      }
     }
 
     if (ability.reserveCost > 0) {
@@ -3750,6 +3941,7 @@ export class GameEngine {
       payload: { effectClause: ability.effectClause },
     };
 
+    state.revealedCards = null;
     state.stack.push(stackItem);
     state.consecutivePasses = 0;
     this.addLog(state, stackItem.description, stackItem.descriptionZh, playerId);
@@ -4114,6 +4306,52 @@ export class GameEngine {
             ]
           );
         }
+        // Fabled Ruby Fatestone: "[Guo Jia Bonus] At the beginning of your recollection phase, deal 1 damage to each champion."
+        const activeChampRec = active.field.find((c) => c.instanceId === active.championInstanceId);
+        if (activeChampRec && /Guo Jia/i.test(activeChampRec.name)) {
+          if (active.field.some((c) => c.slug === 'fabled-ruby-fatestone')) {
+            for (const pid of state.playerOrder) {
+              const cid = state.players[pid]?.championInstanceId;
+              if (cid) this.dealDamage(state, cid, 1, 'Fabled Ruby Fatestone', false);
+            }
+          }
+          // Fabled Sapphire Fatestone: "[Guo Jia Bonus] At the beginning of your recollection phase, each player puts the top card of their deck into their graveyard."
+          if (active.field.some((c) => c.slug === 'fabled-sapphire-fatestone')) {
+            for (const pid of state.playerOrder) {
+              const pl = state.players[pid];
+              if (pl && pl.mainDeck.length > 0) {
+                const top = pl.mainDeck.shift()!;
+                top.zone = 'graveyard';
+                pl.graveyard.push(top);
+                if (pid === active.id) {
+                  activeChampRec.counters['quest'] = (activeChampRec.counters['quest'] ?? 0) + 1;
+                }
+                this.addLog(
+                  state,
+                  `Fabled Sapphire Fatestone: ${pl.name} milled ${top.name}.`,
+                  `Fabled Sapphire Fatestone【回憶階段】：${pl.name} 將牌庫頂 ${top.nameZh} 送入墓地！`,
+                  pid
+                );
+              }
+            }
+          }
+          // Submerged Fatestone: "[Guo Jia Bonus] At the beginning of your recollection phase, you may banish a card with floating memory from your graveyard. If you do, transform Submerged Fatestone."
+          const subFs = active.field.find((c) => c.slug === 'submerged-fatestone');
+          if (subFs && active.graveyard.some((g) => hasKeyword(g, 'Floating Memory'))) {
+            this.openChoice(
+              state,
+              active.id,
+              'you-may-transform',
+              'Submerged Fatestone',
+              '【回憶階段】是否從墓地放逐 1 張具有 Floating Memory 的牌，將 Submerged Fatestone 轉化翻面為 Commanding Sea Titan？',
+              [
+                { id: 'yes', label: '是，放逐墓地 Floating Memory 並轉化翻面' },
+                { id: 'no', label: '否，保持現狀' },
+              ],
+              { sourceInstanceId: subFs.instanceId, costType: 'banish_fm_gy' }
+            );
+          }
+        }
         // Official Keyword #59 & #9: Foster & On Foster at beginning of Recollection Phase
         for (const c of [...active.field]) {
           if (c.types.includes('ALLY') && hasKeyword(c, 'Foster') && !c.damagedSinceLastTurn && !c.fostered) {
@@ -4455,6 +4693,25 @@ export class GameEngine {
             }
           }
         }
+        // Huaji of Heaven's Rise: "[Class Bonus] At the beginning of your end phase, if your champion is exia element, you may pay (3). If you do, transform CARDNAME."
+        const huaji = active.field.find((c) => c.slug === 'huaji-of-heavens-rise');
+        if (huaji && matchesClassBonus(active, huaji)) {
+          const ch = active.field.find((c) => c.instanceId === active.championInstanceId);
+          if (ch && ch.elements.some((e) => e.toUpperCase() === 'EXIA') && active.hand.length >= 3) {
+            this.openChoice(
+              state,
+              active.id,
+              'you-may-transform',
+              "Huaji of Heaven's Rise",
+              "【結束階段】你的勇者具有 Exia 屬性！是否支付 (3) 將 Huaji of Heaven's Rise 轉化翻面為 Huaji of Abyssal Fall？",
+              [
+                { id: 'yes', label: '是，支付 (3) 並轉化翻面' },
+                { id: 'no', label: '否，保持現狀' },
+              ],
+              { sourceInstanceId: huaji.instanceId, costType: 'pay_3' }
+            );
+          }
+        }
         // Diao Chan, Dreaming Wish Inherited Effect: at beginning of end phase, top up glimmer counters to phantasia count
         const activeChampEnd = active.field.find((c) => c.instanceId === active.championInstanceId);
         if (
@@ -4522,7 +4779,8 @@ export class GameEngine {
         break;
       }
       case 'END': {
-        // Switch turn & clear end-of-turn empower counters, Distant status, damagedSinceLastTurn, turn tracking & expired named card taxes
+        // Switch turn & clear end-of-turn empower counters, Distant status, damagedSinceLastTurn, turn tracking, stale reveals & expired named card taxes
+        state.revealedCards = null;
         active.materializedThisTurn = false;
         active.materializeCountThisTurn = 0;
         active.playedTypesThisTurn = [];

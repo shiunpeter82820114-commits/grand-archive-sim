@@ -50,17 +50,27 @@ export const CardInspector: React.FC<CardInspectorProps> = ({ card }) => {
   return (
     <div className="flex h-full flex-col gap-3 overflow-y-auto rounded-xl border border-[#2f9c8f]/30 bg-[#111b38]/90 p-4">
       {backFace && (
-        <button
-          onClick={() => setShowBack((v) => !v)}
-          className={`inline-flex items-center justify-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-bold transition ${
-            showBack
-              ? 'border-amber-400 bg-amber-500/20 text-amber-200'
-              : 'border-[#4fd1c2]/50 bg-[#2f9c8f]/20 text-[#4fd1c2] hover:bg-[#2f9c8f]/30'
-          }`}
-        >
-          <RefreshCw className="h-3.5 w-3.5" />
-          {showBack ? `返回正面：${card.name}` : `預覽翻面：${backFace.nameZh || backFace.name}`}
-        </button>
+        <div className="flex flex-col gap-1">
+          <div className="flex items-center justify-between text-[10px] font-semibold text-slate-400">
+            <span>🔄 雙面轉化卡</span>
+            <span className={showBack ? 'text-amber-300' : 'text-[#4fd1c2]'}>
+              目前顯示：{showBack ? (backFace.faceSide === 'FRONT' ? '原本正面' : '翻面（背面）') : (backFace.faceSide === 'FRONT' ? '目前翻面（背面）' : '原本正面')}
+            </span>
+          </div>
+          <button
+            onClick={() => setShowBack((v) => !v)}
+            className={`inline-flex items-center justify-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-bold transition ${
+              showBack
+                ? 'border-amber-400 bg-amber-500/20 text-amber-200 hover:bg-amber-500/30'
+                : 'border-[#4fd1c2]/50 bg-[#2f9c8f]/20 text-[#4fd1c2] hover:bg-[#2f9c8f]/30'
+            }`}
+          >
+            <RefreshCw className="h-3.5 w-3.5" />
+            {showBack
+              ? `返回${backFace.faceSide === 'FRONT' ? '目前翻面' : '原本正面'}：${card.translation?.nameZh || card.name}`
+              : `檢視${backFace.faceSide === 'FRONT' ? '原本正面' : '翻面（背面）'}：${backFace.nameZh || backFace.name}`}
+          </button>
+        </div>
       )}
       {displayCard.imageUrl && (
         <div

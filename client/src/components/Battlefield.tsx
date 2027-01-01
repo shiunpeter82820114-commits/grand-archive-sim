@@ -22,6 +22,7 @@ import type {
 import { CardInspector } from './CardInspector';
 import { CardModal } from './CardModal';
 import { HoverCardPreview } from './HoverCardPreview';
+import { getCachedBackFace, loadTransformMap } from '../utils/transformCards';
 
 interface BattlefieldProps {
   roomId: string;
@@ -192,7 +193,13 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
     mode: 'PLAY_CARD' | 'MATERIALIZE' | 'ACTIVATE_ABILITY';
     card: CardInstance;
     requiredCost: number;
+    abilityIndex?: number;
   } | null>(null);
+  const [transformsLoaded, setTransformsLoaded] = useState(false);
+
+  useEffect(() => {
+    loadTransformMap().then(() => setTransformsLoaded(true));
+  }, []);
   const [selectedHandCostIds, setSelectedHandCostIds] = useState<string[]>([]);
   const [selectedReservableIds, setSelectedReservableIds] = useState<string[]>([]);
   const [selectedFloatingIds, setSelectedFloatingIds] = useState<string[]>([]);
@@ -904,7 +911,8 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
     setPendingPlay({ mode: 'MATERIALIZE', card, requiredCost: cost });
   };
 
-  const getActivationInfo = (unit: CardInstance): { cost: number; label: string } | null => {
+  const getActivationInfos = (unit: CardInstance): Array<{ cost: number; label: string; abilityIndex: number; effectClause: string }> => {
+    const out: Array<{ cost: number; label: string; abilityIndex: number; effectClause: string }> = [];
     // Check Lineage Release on inner lineage of Champion (e.g. Guo Jia, Blessed Scion under Lv.3 Guo Jia, Heaven's Favored)
     if (unit.types.includes('CHAMPION') && unit.lineageCards && unit.lineageCards.length > 1) {
       const inner = unit.lineageCards.slice(0, -1);
@@ -915,7 +923,7 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
         if (m) {
           const needsStack = /\bnegate\b/i.test(m[1]);
           if (!needsStack || gameState.stack.length > 0) {
-            return { cost: 0, label: '⚡ 血脈解放' };
+            out.push({ cost: 0, label: '⚡ 血脈解放', abilityIndex: out.length, effectClause: m[1] });
           }
         }
       }
@@ -929,9 +937,12 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
         unit.lineage?.includes('Diao Chan, Enchantress') ||
         /Inherited Effect\s*[—-]\s*\[REST\]:\s*Activate a Reaction Spell card from your memory/i.test(norm))
     ) {
-      return isMyTurn ? null : { cost: 0, label: '發動(0)' };
+      if (!isMyTurn) {
+        out.push({ cost: 0, label: '發動(0)', abilityIndex: out.length, effectClause: 'DIAO_CHAN_MEMORY_SPELL' });
+      }
     }
     const champ = me?.field.find((c) => c.instanceId === me.championInstanceId);
+    let parsedIdx = out.length;
     for (const rawLine of norm.split(/\n+/)) {
       const line = rawLine.trim();
       if (!line || /^(?:On Enter|On Attack|On Death|On Hit|On Leave)\b/i.test(line)) continue;
@@ -964,6 +975,21 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
       const hasSac = /\bSacrifice CARDNAME\b/i.test(costPart);
       const numMatch = costPart.match(/\((\d+)\)/);
       if (!hasRest && !hasBanish && !hasSac && !numMatch) continue;
+
+      // Mirror backend skipping of once-only abilities already used (e.g. Fabled Emerald Fatestone suppress!)
+      const onceOnly = /Activate this ability only once\.(?!\s*per turn)/i.test(effectPart) && !/once per turn/i.test(effectPart);
+      if (onceOnly && (unit.abilityActivationCount ?? 0) >= 1) continue;
+
+      // Mirror backend buff-counter threshold (e.g. Craggy Fatestone)
+      const selfCtrReq = effectPart.match(
+        /Activate this ability only if there are (a|an|one|two|three|four|five|six|\d+) or more (\w+) counters? on CARDNAME/i
+      );
+      if (selfCtrReq) {
+        const wordMap: Record<string, number> = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6 };
+        const needCtr = wordMap[selfCtrReq[1].toLowerCase()] ?? parseInt(selfCtrReq[1], 10);
+        if ((unit.counters?.[selfCtrReq[2].toLowerCase()] ?? 0) < needCtr) continue;
+      }
+
       if (me) {
         const phanReq = effectPart.match(/Activate this ability only if you control (a|an|one|two|three|four|five|\d+) or more phantasias/i);
         if (phanReq) {
@@ -972,7 +998,11 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
           if (me.field.filter((x) => x.types.includes('PHANTASIA')).length < need) continue;
         }
       }
+      const thisIdx = parsedIdx++;
       let cost = numMatch ? parseInt(numMatch[1], 10) : 0;
+      if (/This ability costs \(?LV\)? less to activate/i.test(effectPart)) {
+        cost = Math.max(0, cost - (champ?.level ?? 0));
+      }
       const firstTime = effectPart.match(
         /This ability costs \((\d+)\) less to activate the first time you activate it/i
       );
@@ -992,11 +1022,20 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
         const wordMap: Record<string, number> = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
         const req = wordMap[remMatch[1].toLowerCase()] ?? parseInt(remMatch[1], 10);
         const have = champ?.counters[remMatch[2].toLowerCase()] ?? 0;
-        if (have < req) return null;
+        if (have < req) continue;
       }
-      return { cost, label: `發動(${cost})` };
+      if (/at slow speed/i.test(effectPart) && (!isMyTurn || gameState.phase !== 'MAIN' || gameState.stack.length > 0)) {
+        continue;
+      }
+      const isTransform = /\btransform\b/i.test(effectPart);
+      out.push({
+        cost,
+        label: isTransform ? (cost > 0 ? `🔄 翻面(${cost})` : '🔄 翻面') : `發動(${cost})`,
+        abilityIndex: thisIdx,
+        effectClause: effectPart,
+      });
     }
-    return null;
+    return out;
   };
 
   const confirmPendingPlay = () => {
@@ -1017,6 +1056,7 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
         handCostIds: selectedHandCostIds,
         reservableIds: selectedReservableIds,
         targetIds: selectedTargetId ? [selectedTargetId] : [],
+        abilityIndex: pendingPlay.abilityIndex ?? 0,
       });
     } else {
       sendAction({
@@ -1100,6 +1140,14 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
           {unit.ephemeral && (
             <span className="absolute bottom-1 left-1 rounded bg-purple-700/90 px-1 text-[9px] text-white">
               Ephemeral
+            </span>
+          )}
+          {transformsLoaded && getCachedBackFace(unit.slug) && (
+            <span
+              title="雙面轉化卡（懸停或點擊可隨時檢視正反面）"
+              className="absolute right-1 top-1 rounded bg-amber-500/90 px-1 py-0.5 text-[9px] font-extrabold text-slate-950 shadow"
+            >
+              🔄雙面
             </span>
           )}
           {(() => {
@@ -1252,34 +1300,45 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
                 </button>
               )}
             {isMyPriority &&
-              (() => {
-                const actInfo = getActivationInfo(unit);
-                if (!actInfo) return null;
-                return (
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      const isLR = actInfo.label.includes('血脈解放');
-                      const needsAbTarget = !isLR && getCardTargetReq(unit, 'ACTIVATE_ABILITY').needsTarget;
-                      if (actInfo.cost === 0 && !needsAbTarget) {
-                        setHoveredCard(null);
-                        sendAction({ type: 'ACTIVATE_ABILITY', cardInstanceId: unit.instanceId });
-                      } else {
-                        setHoveredCard(null);
-                        setSelectedHandCostIds([]);
-                        setSelectedReservableIds([]);
-                        setSelectedFloatingIds([]);
-                        setSelectedTargetId('');
-                        setPeekingBoard(false);
-                        setPendingPlay({ mode: 'ACTIVATE_ABILITY', card: unit, requiredCost: actInfo.cost });
-                      }
-                    }}
-                    className="flex-1 py-0.5 font-semibold text-amber-300 hover:bg-amber-500/20"
-                  >
-                    {actInfo.label}
-                  </button>
-                );
-              })()}
+              getActivationInfos(unit).map((actInfo) => (
+                <button
+                  key={actInfo.abilityIndex}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    const isLR = actInfo.label.includes('血脈解放');
+                    const isPureTransform = actInfo.label.includes('翻面');
+                    const needsAbTarget = !isLR && !isPureTransform && /\btarget\b/i.test(actInfo.effectClause.replace(/\btarget (?:opponent|player)s?\b/gi, '')) && getCardTargetReq(unit, 'ACTIVATE_ABILITY').needsTarget;
+                    if (actInfo.cost === 0 && !needsAbTarget) {
+                      setHoveredCard(null);
+                      sendAction({
+                        type: 'ACTIVATE_ABILITY',
+                        cardInstanceId: unit.instanceId,
+                        abilityIndex: actInfo.abilityIndex,
+                      });
+                    } else {
+                      setHoveredCard(null);
+                      setSelectedHandCostIds([]);
+                      setSelectedReservableIds([]);
+                      setSelectedFloatingIds([]);
+                      setSelectedTargetId('');
+                      setPeekingBoard(false);
+                      setPendingPlay({
+                        mode: 'ACTIVATE_ABILITY',
+                        card: unit,
+                        requiredCost: actInfo.cost,
+                        abilityIndex: actInfo.abilityIndex,
+                      });
+                    }
+                  }}
+                  className={`flex-1 py-0.5 font-bold ${
+                    actInfo.label.includes('翻面')
+                      ? 'bg-amber-500/25 text-amber-200 hover:bg-amber-500/40'
+                      : 'text-amber-300 hover:bg-amber-500/20'
+                  }`}
+                >
+                  {actInfo.label}
+                </button>
+              ))}
             <button
               onClick={(e) => {
                 e.stopPropagation();
@@ -1416,37 +1475,49 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
           </div>
         )}
 
-        {/* Center: Prominent Turn / Phase Bar + Stack + Priority */}
+        {/* Center: High-Contrast Prominent Turn Ownership + Visual Phase Stepper + Stack + Priority */}
         <div
-          className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 px-4 py-3.5 shadow-lg transition ${
+          className={`flex flex-col gap-2.5 rounded-2xl border-2 px-4 py-3 shadow-xl transition ${
             isMyTurn
-              ? 'border-[#4fd1c2]/60 bg-gradient-to-r from-[#11253a] via-[#0f1c36] to-[#11253a]'
-              : 'border-rose-500/50 bg-gradient-to-r from-[#241226] via-[#15122b] to-[#241226]'
+              ? 'border-emerald-400/80 bg-gradient-to-r from-emerald-950/80 via-[#0e2238] to-teal-950/80 ring-2 ring-emerald-400/25'
+              : 'border-rose-500/80 bg-gradient-to-r from-rose-950/80 via-[#1f1028] to-rose-950/80 ring-2 ring-rose-500/25'
           }`}
         >
-          <div className="flex flex-wrap items-center gap-3">
-            <span
-              className={`rounded-xl px-3 py-1.5 text-sm font-extrabold tracking-wide shadow ${
-                isMyTurn
-                  ? 'bg-[#2f9c8f] text-white'
-                  : 'bg-rose-600/90 text-white'
-              }`}
-            >
-              第 {gameState.turnNumber} 回合 · {isMyTurn ? '🟢 你的回合' : '🔴 對手回合'}
-            </span>
-            <span className="rounded-lg border border-amber-400/40 bg-amber-500/15 px-3 py-1 text-sm font-bold text-amber-300">
-              {PHASE_LABELS[gameState.phase] ?? gameState.phase}
-            </span>
-            {attackingSourceId && (
-              <span className="animate-pulse rounded-lg bg-rose-500/25 px-2.5 py-1 text-xs font-bold text-rose-200">
-                {selectedWeaponId
-                  ? `⚔️ 已選擇武器「${me?.field.find((w) => w.instanceId === selectedWeaponId)?.nameZh ?? '武器'}」，請點選對手攻擊目標`
-                  : '請點選對手的英雄或隨從作為攻擊目標'}
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <span
+                className={`inline-flex items-center gap-2 rounded-xl px-3.5 py-1.5 text-base font-black tracking-wide shadow-lg ${
+                  isMyTurn
+                    ? 'bg-emerald-500 text-slate-950 ring-2 ring-emerald-200/70'
+                    : 'bg-rose-600 text-white ring-2 ring-rose-300/70'
+                }`}
+              >
+                <span>第 {gameState.turnNumber} 回合</span>
+                <span className="opacity-60">·</span>
+                <span>{isMyTurn ? '🟢 你的回合' : '🔴 對手回合'}</span>
               </span>
-            )}
-          </div>
+              <span className="inline-flex items-center gap-1.5 rounded-xl border-2 border-amber-400 bg-amber-400/20 px-3.5 py-1.5 text-base font-black text-amber-200 shadow-md">
+                📍 {PHASE_LABELS[gameState.phase] ?? gameState.phase}
+              </span>
+              <span
+                className={`rounded-lg border px-2.5 py-1 text-xs font-extrabold ${
+                  isMyPriority
+                    ? 'border-cyan-400/70 bg-cyan-500/20 text-cyan-200'
+                    : 'border-slate-700 bg-slate-900/70 text-slate-400'
+                }`}
+              >
+                {isMyPriority ? '⚡ 你的響應時機' : '⏳ 等待對手行動'}
+              </span>
+              {attackingSourceId && (
+                <span className="animate-pulse rounded-lg bg-rose-500/30 px-2.5 py-1 text-xs font-bold text-rose-100 ring-1 ring-rose-400">
+                  {selectedWeaponId
+                    ? `⚔️ 已選擇武器「${me?.field.find((w) => w.instanceId === selectedWeaponId)?.nameZh ?? '武器'}」，請點選對手攻擊目標`
+                    : '⚔️ 請點選對手的英雄或隨從作為攻擊目標'}
+                </span>
+              )}
+            </div>
 
-          <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
             {gameState.stack.length > 0 && (
               <div className="flex items-center gap-1.5 rounded-lg border border-purple-500/50 bg-purple-950/40 px-2.5 py-1 text-xs text-purple-200">
                 <button
@@ -1563,6 +1634,59 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
                   </button>
                 )}
               </>
+            )}
+            </div>
+          </div>
+
+          {/* High-Visibility Turn Phase Stepper */}
+          <div className="flex flex-wrap items-center gap-1.5 border-t border-white/10 pt-2">
+            {(
+              [
+                { id: 'WAKE_UP', label: '1. 甦醒', sub: 'Wake Up' },
+                { id: 'MATERIALIZE', label: '2. 物質化', sub: 'Materialize' },
+                { id: 'RECOLLECTION', label: '3. 回憶', sub: 'Recollection' },
+                { id: 'DRAW', label: '4. 抽牌', sub: 'Draw' },
+                { id: 'MAIN', label: '5. 主要階段', sub: 'Main' },
+                { id: 'END', label: '6. 結束', sub: 'End' },
+              ] as const
+            ).map((step, idx, arr) => {
+              const isCombat =
+                gameState.phase === 'COMBAT_ATTACK' ||
+                gameState.phase === 'COMBAT_DEFEND' ||
+                gameState.phase === 'COMBAT_DAMAGE';
+              const activePhase = isCombat ? 'MAIN' : gameState.phase;
+              const currentIdx = arr.findIndex((p) => p.id === activePhase);
+              const isCurrent = step.id === activePhase;
+              const isDone = currentIdx > idx;
+              return (
+                <React.Fragment key={step.id}>
+                  <span
+                    className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-extrabold transition ${
+                      isCurrent
+                        ? isCombat
+                          ? 'bg-rose-500 text-white shadow-md ring-2 ring-rose-300'
+                          : 'scale-105 bg-amber-400 text-slate-950 shadow-md ring-2 ring-amber-200'
+                        : isDone
+                          ? 'bg-slate-800/60 text-slate-500 line-through'
+                          : 'bg-slate-900/70 text-slate-300 border border-slate-700/70'
+                    }`}
+                  >
+                    <span>{step.label}</span>
+                    {isCurrent && <span className="text-[10px] opacity-85">({step.sub})</span>}
+                  </span>
+                  {idx < arr.length - 1 && (
+                    <span className="text-[10px] text-slate-600">▸</span>
+                  )}
+                </React.Fragment>
+              );
+            })}
+            {(gameState.phase === 'COMBAT_ATTACK' ||
+              gameState.phase === 'COMBAT_DEFEND' ||
+              gameState.phase === 'COMBAT_DAMAGE') && (
+              <span className="ml-1 inline-flex animate-pulse items-center gap-1 rounded-lg border border-rose-300 bg-rose-600 px-3 py-1 text-xs font-black text-white shadow-lg">
+                <Swords className="h-3.5 w-3.5" />
+                {PHASE_LABELS[gameState.phase] ?? '戰鬥階段'}
+              </span>
             )}
           </div>
         </div>
@@ -1790,20 +1914,20 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
 
       {/* Turn Change & Dice Roll Banner */}
       {turnBanner && (
-        <div className="pointer-events-none fixed inset-x-0 top-20 z-40 flex justify-center px-4">
+        <div className="pointer-events-none fixed inset-x-0 top-20 z-50 flex justify-center px-4">
           <div
-            className={`rounded-2xl border px-6 py-3 text-center shadow-2xl backdrop-blur-md transition ${
+            className={`rounded-2xl border-2 px-8 py-4 text-center shadow-2xl backdrop-blur-md transition ${
               turnBanner.isMine
-                ? 'border-[#4fd1c2] bg-[#111b38]/95 text-[#4fd1c2]'
-                : 'border-rose-500/70 bg-[#1a1025]/95 text-rose-300'
+                ? 'border-emerald-400 bg-emerald-950/95 text-emerald-200 ring-4 ring-emerald-400/30'
+                : 'border-rose-500 bg-rose-950/95 text-rose-200 ring-4 ring-rose-500/30'
             }`}
           >
-            <div className="text-lg font-extrabold tracking-wide">
-              第 {turnBanner.turn} 回合 — 輪到 {turnBanner.playerName}{' '}
-              {turnBanner.isMine ? '（你的回合）' : '（對手回合）'}
+            <div className="text-2xl font-black tracking-wider">
+              {turnBanner.isMine ? '🟢' : '🔴'} 第 {turnBanner.turn} 回合 — {turnBanner.playerName}{' '}
+              {turnBanner.isMine ? '【你的回合】' : '【對手回合】'}
             </div>
             {turnBanner.diceText && (
-              <div className="mt-1 text-xs text-amber-300">
+              <div className="mt-1.5 text-sm font-bold text-amber-300">
                 🎲 擲骰決定先攻：{turnBanner.diceText}
               </div>
             )}

@@ -68,6 +68,51 @@ app.post('/api/cards/by-slugs', async (req, res) => {
   res.json(map);
 });
 
+// Transform bi-directional face map (MUST be registered BEFORE /api/cards/:slug!)
+app.get('/api/cards/transforms', (_req, res) => {
+  const p = path.resolve(process.cwd(), 'data/transform-cards.json');
+  const fallback = path.resolve(process.cwd(), 'server/data/transform-cards.json');
+  const target = fs.existsSync(p) ? p : fallback;
+  if (!fs.existsSync(target)) {
+    res.json({});
+    return;
+  }
+  try {
+    const raw = JSON.parse(fs.readFileSync(target, 'utf8')) as Record<string, Record<string, unknown>>;
+    const biMap: Record<string, Record<string, unknown>> = {};
+    for (const [frontSlug, back] of Object.entries(raw)) {
+      biMap[frontSlug] = { ...back, faceSide: 'BACK', partnerSlug: frontSlug };
+      const backSlug = typeof back.slug === 'string' ? back.slug : '';
+      const frontCard = cardCatalog.getBySlug(frontSlug);
+      if (backSlug && frontCard) {
+        biMap[backSlug] = {
+          slug: frontCard.slug,
+          name: frontCard.name,
+          nameZh: frontCard.translation?.nameZh || frontCard.name,
+          types: frontCard.types,
+          subtypes: frontCard.subtypes,
+          classes: frontCard.classes,
+          elements: frontCard.elements,
+          costMemory: frontCard.costMemory,
+          costReserve: frontCard.costReserve,
+          power: frontCard.power,
+          life: frontCard.life,
+          level: frontCard.level,
+          durability: frontCard.durability,
+          effect: frontCard.effectRaw || frontCard.effect,
+          effectZh: frontCard.translation?.effectZh || frontCard.effect || '',
+          imageUrl: frontCard.imageUrl,
+          faceSide: 'FRONT',
+          partnerSlug: backSlug,
+        };
+      }
+    }
+    res.json(biMap);
+  } catch {
+    res.sendFile(target);
+  }
+});
+
 // Get single card (auto-fetch if missing, optionally with all editions)
 app.get('/api/cards/:slug', async (req, res) => {
   const withEditions = req.query.withEditions === 'true';
@@ -77,18 +122,6 @@ app.get('/api/cards/:slug', async (req, res) => {
     return;
   }
   res.json(card);
-});
-
-// Transform back-face cards map
-app.get('/api/cards/transforms', (_req, res) => {
-  const p = path.resolve(process.cwd(), 'data/transform-cards.json');
-  const fallback = path.resolve(process.cwd(), 'server/data/transform-cards.json');
-  const target = fs.existsSync(p) ? p : fallback;
-  if (fs.existsSync(target)) {
-    res.sendFile(target);
-  } else {
-    res.json({});
-  }
 });
 
 // tcgtw.com Top Decks, Keywords, Banlist
