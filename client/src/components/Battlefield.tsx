@@ -747,8 +747,18 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
     const text = (card.effect ?? '').replace(/\*\*/g, '').replace(/\*(.*?)\*/g, '$1');
     const champ = me.field.find((c) => c.instanceId === me.championInstanceId);
     const isSpell = card.subtypes?.includes('SPELL') ?? false;
-    const effectiveLv = (champ?.level ?? 0) + (isSpell ? (champ?.counters?.['empower'] ?? 0) : 0);
+    const isAeneanSpell = isSpell && (card.subtypes?.includes('AENEAN') || /\bAenean\b/i.test(card.name ?? ''));
+    const elysianBonus =
+      isAeneanSpell &&
+      me.field.some((f) => /\bElysian Aura\b/i.test((f.effect ?? '').replace(/\*\*/g, '').replace(/\([^)]*\)/g, ' ')))
+        ? 2
+        : 0;
+    const effectiveLv = (champ?.level ?? 0) + (isSpell ? (champ?.counters?.['empower'] ?? 0) : 0) + elysianBonus;
     const targetVerb = mode === 'MATERIALIZE' ? 'materialize' : 'activate';
+
+    if (mode === 'PLAY_CARD' && /\bAenean Progression\b/i.test(text.replace(/\([^)]*\)/g, ' '))) {
+      cost += 2 * (me.aeneanProgressionCount ?? 0);
+    }
 
     for (const rawLine of text.split(/\n+/)) {
       let clean = rawLine.trim();
@@ -766,6 +776,9 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
         } else if (/^Memory (\d+)\+$/i.test(tag)) {
           const mem = parseInt(tag.match(/^Memory (\d+)\+$/i)![1], 10);
           if (me.memory.length < mem) { ok = false; break; }
+        } else if (/^Damage (\d+)\+$/i.test(tag)) {
+          const dmg = parseInt(tag.match(/^Damage (\d+)\+$/i)![1], 10);
+          if ((champ?.damage ?? 0) < dmg) { ok = false; break; }
         } else if (/^(.+) Bonus$/i.test(tag)) {
           const who = tag.match(/^(.+) Bonus$/i)![1].trim();
           if (!champ || !new RegExp(who.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i').test(champ.name)) {
@@ -868,8 +881,8 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
     return Math.max(0, cost);
   };
 
-  const startPlayCard = (card: CardInstance) => {
-    const cost = getEffectiveCostClient(card, 'PLAY_CARD');
+  const startPlayCard = (card: CardInstance, overrideCost?: number) => {
+    const cost = overrideCost !== undefined ? overrideCost : getEffectiveCostClient(card, 'PLAY_CARD');
     setSelectedHandCostIds([]);
     setSelectedReservableIds([]);
     setSelectedFloatingIds([]);
@@ -1091,14 +1104,26 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
           )}
           {(() => {
             const kwText = (unit.effect ?? '').replace(/\*\*/g, '').replace(/\*(.*?)\*/g, '$1').replace(/\([^)]*\)/g, ' ');
-            const isStealth = /\bStealth\b/i.test(kwText);
+            const isStealth =
+              /\bStealth\b/i.test(kwText) ||
+              (unit.grantedStealthUntilTurn !== undefined && unit.grantedStealthUntilTurn >= gameState.turnNumber);
             const isTaunt = /\bTaunt\b/i.test(kwText);
             const isIntercept = /\bIntercept\b/i.test(kwText);
             const isShroud = hasClientOmnishroud(unit) || hasClientSpellshroud(unitOwner, unit);
             const isTrueSight = /\bTrue Sight\b/i.test(kwText);
-            if (!isStealth && !isTaunt && !isIntercept && !isShroud && !isTrueSight && !isReservableReady) return null;
+            if (!isStealth && !isTaunt && !isIntercept && !isShroud && !isTrueSight && !isReservableReady && !unit.distant && !unit.fostered) return null;
             return (
               <div className="absolute bottom-1 right-1 flex flex-wrap justify-end gap-0.5">
+                {unit.distant && (
+                  <span className="rounded bg-violet-600/95 px-1 py-0.5 text-[9px] font-bold text-white shadow">
+                    🏹 遠距
+                  </span>
+                )}
+                {unit.fostered && (
+                  <span className="rounded bg-lime-600/95 px-1 py-0.5 text-[9px] font-bold text-white shadow">
+                    🌱 培育
+                  </span>
+                )}
                 {isReservableReady && (
                   <span className="rounded bg-cyan-600/95 px-1 py-0.5 text-[9px] font-bold text-white shadow">
                     💧 可抵費
@@ -1852,6 +1877,25 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
                             ⚡ 從放逐區使用 (費用 R:{getEffectiveCostClient(c, 'PLAY_CARD')})
                           </button>
                         )}
+                        {c.zone === 'graveyard' &&
+                          c.ownerId === playerId &&
+                          (() => {
+                            const epM = (c.effect ?? '').replace(/\*\*/g, '').match(/\bEphemerate\s*[—:-]\s*\((\d+)\)/i);
+                            if (!epM) return null;
+                            const epCost = parseInt(epM[1], 10);
+                            return (
+                              <button
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setViewingZone(null);
+                                  startPlayCard(c, epCost);
+                                }}
+                                className="mt-2 w-full rounded bg-purple-600 py-1 text-[11px] font-bold text-white hover:bg-purple-500"
+                              >
+                                ⚡ 從墓地 Ephemerate (費用 R:{epCost})
+                              </button>
+                            );
+                          })()}
                       </div>
                     </div>
                   ))}
@@ -1909,13 +1953,19 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
                   </div>
                   <div className="p-2 text-xs">
                     <div className="truncate font-bold text-slate-100">{card.nameZh || card.name}</div>
-                    <div className="text-[10px] text-purple-300">
-                      Memory 費用: {getEffectiveMemoryCost(card)}{' '}
-                      {getEffectiveMemoryCost(card) !== (card.costMemory ?? 0) && (
-                        <span className="text-emerald-400">(原 {card.costMemory ?? 0})</span>
-                      )}{' '}
-                      {card.level !== null ? `· Lv.${card.level}` : ''}
-                    </div>
+                    {card.preserved ? (
+                      <div className="text-[10px] font-bold text-emerald-300">
+                        📦 Preserved（可免費拿回手牌）
+                      </div>
+                    ) : (
+                      <div className="text-[10px] text-purple-300">
+                        Memory 費用: {getEffectiveMemoryCost(card)}{' '}
+                        {getEffectiveMemoryCost(card) !== (card.costMemory ?? 0) && (
+                          <span className="text-emerald-400">(原 {card.costMemory ?? 0})</span>
+                        )}{' '}
+                        {card.level !== null ? `· Lv.${card.level}` : ''}
+                      </div>
+                    )}
                     {((isMyTurn && gameState.phase === 'MATERIALIZE' && !me.materializedThisTurn) ||
                       (me.pendingMaterialize ?? 0) > 0 ||
                       (isMyTurn &&
@@ -1923,13 +1973,22 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
                         gameState.stack.length === 0 &&
                         /activate this card from your material deck/i.test(card.effect ?? ''))) && (
                       <button
-                        onClick={() => startMaterialize(card)}
+                        onClick={() => {
+                          if (card.preserved) {
+                            setShowMaterialModal(false);
+                            sendAction({ type: 'MATERIALIZE', cardInstanceId: card.instanceId });
+                          } else {
+                            startMaterialize(card);
+                          }
+                        }}
                         className="mt-2 w-full rounded bg-purple-600 py-1 text-[11px] font-bold text-white hover:bg-purple-500"
                       >
-                        {/activate this card from your material deck/i.test(card.effect ?? '') &&
-                        gameState.phase === 'MAIN'
-                          ? '從物質牌組使用'
-                          : '物質化'}
+                        {card.preserved
+                          ? '拿回手牌 (Preserved)'
+                          : /activate this card from your material deck/i.test(card.effect ?? '') &&
+                              gameState.phase === 'MAIN'
+                            ? '從物質牌組使用'
+                            : '物質化'}
                       </button>
                     )}
                   </div>
@@ -2144,8 +2203,64 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
               pendingPlay.requiredCost > 0 && (
                 <div className="space-y-3 rounded-xl border border-sky-500/40 bg-sky-950/15 p-3">
                   <div className="text-xs font-bold text-sky-300">
-                    ② 支付儲備費用（已選 {selectedHandCostIds.length + selectedReservableIds.length} / {pendingPlay.requiredCost} 點，不可超過）：
+                    ② 支付儲備費用（已選 {selectedHandCostIds.length + selectedReservableIds.length + selectedFloatingIds.length} / {pendingPlay.requiredCost} 點，不可超過）：
                   </div>
+
+                  {/* Kindle N: Banish up to N FIRE cards from Graveyard to pay Reserve cost */}
+                  {pendingPlay.mode === 'PLAY_CARD' &&
+                    (() => {
+                      const km = (pendingPlay.card.effect ?? '')
+                        .replace(/\*\*/g, '')
+                        .replace(/\([^)]*\)/g, ' ')
+                        .match(/\bKindle (\d+)\b/i);
+                      const kLimit = km ? parseInt(km[1], 10) : 0;
+                      if (kLimit <= 0) return null;
+                      const fireGy = me.graveyard.filter((g) =>
+                        g.elements.some((e) => e.toUpperCase() === 'FIRE')
+                      );
+                      if (fireGy.length === 0) return null;
+                      return (
+                        <div className="space-y-2 rounded-lg border border-orange-500/40 bg-orange-950/25 p-2.5">
+                          <div className="text-xs font-bold text-orange-300">
+                            🔥 Kindle {kLimit}：可從墓地放逐至多 {kLimit} 張火屬性牌抵扣 1 點儲備費用（已選 {selectedFloatingIds.length} 張）：
+                          </div>
+                          <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
+                            {fireGy.map((g) => {
+                              const picked = selectedFloatingIds.includes(g.instanceId);
+                              const totalSel = selectedHandCostIds.length + selectedReservableIds.length + selectedFloatingIds.length;
+                              return (
+                                <div
+                                  key={g.instanceId}
+                                  onClick={() =>
+                                    setSelectedFloatingIds((prev) =>
+                                      picked
+                                        ? prev.filter((id) => id !== g.instanceId)
+                                        : prev.length < kLimit && totalSel < pendingPlay.requiredCost
+                                          ? [...prev, g.instanceId]
+                                          : prev
+                                    )
+                                  }
+                                  className={`cursor-pointer overflow-hidden rounded-lg border p-1.5 transition ${
+                                    picked
+                                      ? 'border-orange-400 bg-orange-500/25 ring-2 ring-orange-400/70'
+                                      : 'border-slate-700 bg-slate-950 hover:border-orange-400/60'
+                                  }`}
+                                >
+                                  <div className="aspect-[63/88] w-full overflow-hidden rounded bg-slate-950">
+                                    {g.imageUrl && (
+                                      <img src={g.imageUrl} alt={g.name} className="h-full w-full object-contain" />
+                                    )}
+                                  </div>
+                                  <div className="mt-1 truncate text-[11px] font-bold text-slate-100">
+                                    {g.nameZh || g.name}
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      );
+                    })()}
 
                   {/* Reservable Objects on Field (with card art & clear 1-click toggle) */}
                   {me.field.some(
@@ -2168,7 +2283,7 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
                           )
                           .map((f) => {
                             const picked = selectedReservableIds.includes(f.instanceId);
-                            const totalSelected = selectedHandCostIds.length + selectedReservableIds.length;
+                            const totalSelected = selectedHandCostIds.length + selectedReservableIds.length + selectedFloatingIds.length;
                             return (
                               <div
                                 key={f.instanceId}
@@ -2219,7 +2334,7 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
                       .filter((c) => c.instanceId !== pendingPlay.card.instanceId)
                       .map((c) => {
                         const picked = selectedHandCostIds.includes(c.instanceId);
-                        const totalSelected = selectedHandCostIds.length + selectedReservableIds.length;
+                        const totalSelected = selectedHandCostIds.length + selectedReservableIds.length + selectedFloatingIds.length;
                         return (
                           <div
                             key={c.instanceId}
@@ -2274,7 +2389,7 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
                 disabled={
                   (pendingPlay.mode === 'MATERIALIZE'
                     ? me.memory.length + selectedFloatingIds.length < pendingPlay.requiredCost
-                    : selectedHandCostIds.length + selectedReservableIds.length !== pendingPlay.requiredCost) ||
+                    : selectedHandCostIds.length + selectedReservableIds.length + selectedFloatingIds.length !== pendingPlay.requiredCost) ||
                   (pendingPlay.mode !== 'MATERIALIZE' &&
                     (() => {
                       const req = getCardTargetReq(

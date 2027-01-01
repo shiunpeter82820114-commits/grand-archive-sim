@@ -152,6 +152,9 @@ export const DeckBuilder: React.FC<DeckBuilderProps> = ({
   const isMaterialCard = (card: CardData) =>
     card.types.includes('CHAMPION') || card.types.includes('REGALIA');
 
+  const isDivineRelic = (card?: CardData) =>
+    Boolean(card && /\bDivine Relic\b/i.test((card.effectRaw ?? card.effect ?? '').replace(/\*\*/g, '').replace(/\([^)]*\)/g, ' ')));
+
   const addToDeck = (card: CardData, target?: 'main' | 'material') => {
     if (bannedNames.has(card.name)) {
       setStatusMsg(`「${card.name}」為標準賽制禁卡，不准加入套牌！`);
@@ -163,6 +166,15 @@ export const DeckBuilder: React.FC<DeckBuilderProps> = ({
       if (totalMat >= 12) {
         setStatusMsg('物質牌組 (Material Deck) 上限為 12 張！');
         return;
+      }
+      if (isDivineRelic(card)) {
+        const existingDR = materialDeck.find((e) => e.slug !== card.slug && isDivineRelic(cardCache[e.slug]));
+        if (existingDR) {
+          setStatusMsg(
+            `依官方規則，物質牌組只能放 1 張「Divine Relic」（目前已有 ${cardCache[existingDR.slug]?.name ?? existingDR.slug}）！`
+          );
+          return;
+        }
       }
       setMaterialDeck((prev) => {
         const existing = prev.find((e) => e.slug === card.slug);
@@ -295,8 +307,10 @@ export const DeckBuilder: React.FC<DeckBuilderProps> = ({
     const c = cardCache[e.slug];
     return c ? bannedNames.has(c.name) : false;
   });
+  const divineRelicCount = materialDeck.filter((e) => isDivineRelic(cardCache[e.slug])).length;
+  const isDivineRelicValid = divineRelicCount <= 1;
   const isMainValid = mainCount >= 60;
-  const isMatValid = matCount >= 1 && matCount <= 12 && hasLv0Champ;
+  const isMatValid = matCount >= 1 && matCount <= 12 && hasLv0Champ && isDivineRelicValid;
   const isDeckLegal = isMainValid && isMatValid && !hasBannedCard;
 
   return (
@@ -620,8 +634,18 @@ export const DeckBuilder: React.FC<DeckBuilderProps> = ({
               • 主牌組 (Main): {mainCount} / 60+ 張（同名上限 4）
             </span>
             <span className={isMatValid ? 'text-emerald-300' : 'text-amber-300'}>
-              • 物質牌組 (Material): {matCount} / 12 張（需含 Lv.0 勇者）
+              • 物質牌組 (Material): {matCount} / 12 張（需含 Lv.0 勇者、Divine Relic ≤ 1）
             </span>
+            {!isDivineRelicValid && (
+              <span className="text-rose-300 font-bold">
+                • 違規：Divine Relic 超過 1 張（目前 {divineRelicCount} 張）
+              </span>
+            )}
+            {hasBannedCard && (
+              <span className="text-rose-300 font-bold">
+                • 違規：套牌內含標準賽制禁卡
+              </span>
+            )}
           </div>
         </div>
 

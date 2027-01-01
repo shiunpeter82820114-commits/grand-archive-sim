@@ -112,6 +112,12 @@ export interface CardInstance {
   activatedFromMemory?: boolean;
   grantedReservable?: boolean;
   grantedSpellshroudUntilTurn?: number;
+  grantedStealthUntilTurn?: number;
+  distant?: boolean;
+  fostered?: boolean;
+  damagedSinceLastTurn?: boolean;
+  preserved?: boolean;
+  prepared?: boolean;
   damage: number;
   preventDamage: number;
   powerMod: number;
@@ -144,6 +150,9 @@ export interface CombatState {
   weaponInstanceId?: string;
   interceptorInstanceId?: string;
   attackCardInstanceId?: string;
+  attackCard?: CardInstance;
+  isCleave?: boolean;
+  criticalValue?: number;
   resolved: boolean;
 }
 
@@ -164,6 +173,7 @@ export interface PlayerState {
   materializedThisTurn: boolean;
   materializeCountThisTurn: number;
   pendingMaterialize: number;
+  aeneanProgressionCount?: number;
   pendingDeckView?: {
     id: string;
     sourceName: string;

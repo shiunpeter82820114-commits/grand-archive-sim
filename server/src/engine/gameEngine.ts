@@ -16,10 +16,13 @@ import {
   calculateEffectiveCost,
   getActivatedAbility,
   getCardDataFromCache,
+  getEphemerateCost,
+  getKindleLimit,
   getTargetRequirement,
   hasEffectiveOmnishroud,
   hasEffectiveReservable,
   hasEffectiveSpellshroud,
+  hasEffectiveStealth,
   hasEnabledElements,
   hasKeyword,
   matchesClassBonus,
@@ -174,8 +177,17 @@ export class GameEngine {
         championInstanceId = champ.instanceId;
       }
 
-      // Opening hand: 7 cards
-      const hand = shuffledMain.splice(0, 7).map((c) => ({ ...c, zone: 'hand' as ZoneName }));
+      // Opening hand: Official Lv.0 Spirit On Enter (Serene Spirits: Glimpse 6, Draw 6; Standard Spirits: Draw 7)
+      const lv0Champ = field.find((c) => c.instanceId === championInstanceId);
+      const isSereneOpening = Boolean(
+        lv0Champ && /Glimpse 6\.\s*Draw six cards/i.test((lv0Champ.effect ?? '').replace(/\*\*/g, ''))
+      );
+      const hand = isSereneOpening
+        ? []
+        : shuffledMain.splice(0, 7).map((c) => ({ ...c, zone: 'hand' as ZoneName }));
+      const openingGlimpseCards = isSereneOpening
+        ? shuffledMain.splice(0, Math.min(6, shuffledMain.length))
+        : [];
 
       const hasLookingGlass = materialDeck.some((c) => c.slug === 'the-looking-glass');
 
@@ -196,7 +208,16 @@ export class GameEngine {
         materializedThisTurn: false,
         materializeCountThisTurn: 0,
         pendingMaterialize: 0,
-        pendingDeckView: null,
+        aeneanProgressionCount: 0,
+        pendingDeckView: isSereneOpening
+          ? {
+              id: uuid(),
+              sourceName: `${lv0Champ?.nameZh || lv0Champ?.name}（開局 Glimpse 6 並抽 6 張）`,
+              mode: 'GLIMPSE',
+              cards: openingGlimpseCards,
+              drawAfter: 6,
+            }
+          : null,
         pendingChoice: hasLookingGlass
           ? {
               id: uuid(),
@@ -802,11 +823,61 @@ export class GameEngine {
       onObjectEntered: (ctrlId, card) => this.triggerOnObjectEntered(state, ctrlId, card),
       banishFromMemory: (pid, idxs) => this.banishFromMemory(state, pid, idxs),
       levelUpChampion: (pid) => this.levelUpChampion(state, pid),
+      delevelChampion: (pid) => this.delevelChampion(state, pid),
       transformCard: (tid, wakeUp) => this.transformCard(state, tid, wakeUp),
       restUnit: (tid, r) => this.restUnit(state, tid, r),
-      destroyOrBanish: (tid, z) => this.moveUnitToZone(state, tid, z),
+      destroyOrBanish: (tid, z, isSac) => this.moveUnitToZone(state, tid, z, Boolean(isSac)),
       addLog: (en, zh, pid) => this.addLog(state, en, zh, pid),
     };
+  }
+
+  static delevelChampion(state: GameState, playerId: string): boolean {
+    const player = state.players[playerId];
+    if (!player) return false;
+    const champIdx = player.field.findIndex((c) => c.instanceId === player.championInstanceId);
+    if (champIdx < 0) return false;
+    const curChamp = player.field[champIdx];
+    if (!curChamp.lineageCards || curChamp.lineageCards.length <= 1) return false;
+
+    const lineageCopy = [...curChamp.lineageCards];
+    const poppedTop = lineageCopy.pop()!;
+    const prevChamp = { ...lineageCopy[lineageCopy.length - 1] };
+
+    // Return top card to Material Deck
+    const returnedTop: CardInstance = {
+      ...poppedTop,
+      zone: 'materialDeck',
+      rested: false,
+      damage: 0,
+      powerMod: 0,
+      lifeMod: 0,
+      counters: {},
+      lineage: [],
+      lineageCards: undefined,
+    };
+    player.materialDeck.push(returnedTop);
+
+    // Restore previous Champion level with preserved damage & counters
+    prevChamp.zone = 'field';
+    prevChamp.damage = curChamp.damage;
+    prevChamp.counters = { ...curChamp.counters };
+    prevChamp.rested = curChamp.rested;
+    prevChamp.lineage = lineageCopy.map((c) => c.name);
+    prevChamp.lineageCards = lineageCopy;
+    prevChamp.lineageElements = Array.from(
+      new Set(lineageCopy.flatMap((c) => c.elements))
+    );
+    player.field.splice(champIdx, 1, prevChamp);
+    player.championInstanceId = prevChamp.instanceId;
+
+    this.addLog(
+      state,
+      `${player.name} deleveled ${curChamp.name} back to ${prevChamp.name}!`,
+      `${player.name} 將英雄降級（Delevel）：${curChamp.nameZh} 返回物質牌組，恢復為 ${prevChamp.nameZh}！`,
+      playerId
+    );
+    this.checkStateBasedActions(state);
+    return true;
   }
 
   static transformCard(state: GameState, targetInstanceId: string, wakeUp = false): boolean {
@@ -1201,6 +1272,73 @@ export class GameEngine {
           this.drawIntoMemory(state, playerId, 2);
           this.addLog(state, 'Fractal of Waves sacrificed -> drew 2 cards into memory.', 'Fractal of Waves 犧牲並抽了 2 張牌放入記憶區！', playerId);
         }
+      }
+      return { ok: true };
+    }
+
+    if (slug === 'innervate-agility-choice') {
+      for (const u of player.field) {
+        if (u.types.includes('CHAMPION') || u.types.includes('ALLY')) {
+          if (optionId === 'stealth') {
+            u.grantedStealthUntilTurn = state.turnNumber;
+          } else {
+            u.grantedSpellshroudUntilTurn = state.turnNumber;
+          }
+        }
+      }
+      this.addLog(
+        state,
+        `Innervate Agility: units you control gained ${optionId === 'stealth' ? 'Stealth' : 'Spellshroud'} until end of turn.`,
+        `Innervate Agility：你控制的所有單位本回合獲得「${optionId === 'stealth' ? '潛行 (Stealth)' : '法術護罩 (Spellshroud)'}」！`,
+        playerId
+      );
+      return { ok: true };
+    }
+
+    if (slug === 'prepare-choice') {
+      const stackId = typeof payload?.stackId === 'string' ? payload.stackId : '';
+      const reqPrep = typeof payload?.prepareCost === 'number' ? payload.prepareCost : 1;
+      const item = state.stack.find((s) => s.id === stackId);
+      if (optionId === 'yes' && champ && (champ.counters['preparation'] ?? 0) >= reqPrep && item?.cardSnapshot) {
+        champ.counters['preparation'] -= reqPrep;
+        item.cardSnapshot.prepared = true;
+        this.addLog(
+          state,
+          `${sourceName}: removed ${reqPrep} preparation counter(s) -> became Prepared!`,
+          `${sourceName}：移除 ${reqPrep} 個準備指示物，成為「已準備 (Prepared)」！`,
+          playerId
+        );
+      }
+      return { ok: true };
+    }
+
+    if (slug === 'critical-discard') {
+      const critN = typeof payload?.criticalN === 'number' ? payload.criticalN : 1;
+      const targetId = typeof payload?.targetInstanceId === 'string' ? payload.targetInstanceId : '';
+      const baseDmg = typeof payload?.baseDamage === 'number' ? payload.baseDamage : 0;
+      const srcName = typeof payload?.sourceName === 'string' ? payload.sourceName : sourceName;
+      if (optionId === 'discard' && player.hand.length >= critN) {
+        for (let i = 0; i < critN; i++) {
+          const d = player.hand.shift()!;
+          d.zone = 'graveyard';
+          player.graveyard.push(d);
+        }
+        this.addLog(
+          state,
+          `${player.name} discarded ${critN} card(s) to prevent Critical doubling -> taking ${baseDmg} combat damage.`,
+          `${player.name} 棄掉 ${critN} 張手牌阻止爆擊加倍，承受原本的 ${baseDmg} 點戰鬥傷害！`,
+          playerId
+        );
+        if (targetId && baseDmg > 0) this.dealDamage(state, targetId, baseDmg, srcName, true);
+      } else {
+        const doubled = baseDmg * 2;
+        this.addLog(
+          state,
+          `Critical triggered! Dealing doubled ${doubled} combat damage!`,
+          `爆擊（Critical）觸發！造成加倍的 ${doubled} 點戰鬥傷害！`,
+          playerId
+        );
+        if (targetId && doubled > 0) this.dealDamage(state, targetId, doubled, srcName, true);
       }
       return { ok: true };
     }
@@ -2085,6 +2223,7 @@ export class GameEngine {
     }
     if (finalDmg > 0) {
       found.card.damage += finalDmg;
+      found.card.damagedSinceLastTurn = true;
       this.addLog(
         state,
         `${sourceName} dealt ${finalDmg} damage to ${found.card.name}.`,
@@ -2125,6 +2264,34 @@ export class GameEngine {
       const player = state.players[pid];
       const deadAllies: CardInstance[] = [];
 
+      // Official Uniqueness Rule (SBA): A player may only control 1 UNIQUE object of a given name on the field at a time!
+      const uniqueSeen = new Map<string, CardInstance[]>();
+      for (const card of player.field) {
+        if (card.types.includes('UNIQUE') && !card.types.includes('CHAMPION')) {
+          const key = card.name.toLowerCase();
+          const list = uniqueSeen.get(key) ?? [];
+          list.push(card);
+          uniqueSeen.set(key, list);
+        }
+      }
+      for (const [, copies] of uniqueSeen.entries()) {
+        if (copies.length > 1) {
+          // Keep the newest copy; sacrifice older duplicate(s) per Uniqueness SBA
+          for (let i = 0; i < copies.length - 1; i++) {
+            const dup = copies[i];
+            if (!hasKeyword(dup, 'Immortality')) {
+              this.addLog(
+                state,
+                `Uniqueness Rule (SBA): ${player.name} controls duplicate UNIQUE "${dup.name}" -> older copy sacrificed!`,
+                `唯一性規則（UNIQUE SBA）：${player.name} 場上重複控制「${dup.nameZh}」，較早的同名唯一物件已送入墓地！`,
+                pid
+              );
+              this.moveUnitToZone(state, dup.instanceId, 'graveyard', true);
+            }
+          }
+        }
+      }
+
       for (const card of player.field) {
         if (hasKeyword(card, 'Immortality')) continue; // Immortality: cannot die from <= 0 life or go to graveyard
         // Official Weapon Durability SBA: Weapon with 0 durability is destroyed
@@ -2160,24 +2327,56 @@ export class GameEngine {
         const idx = player.field.findIndex((c) => c.instanceId === ally.instanceId);
         if (idx >= 0) {
           player.field.splice(idx, 1);
-          const destZone = ally.ephemeral ? 'banishment' : 'graveyard';
+          const hasPreserve = hasKeyword(ally, 'Preserve');
+          const destZone: ZoneName = ally.ephemeral
+            ? 'banishment'
+            : hasPreserve
+              ? 'materialDeck'
+              : 'graveyard';
           ally.zone = destZone;
+          if (destZone === 'materialDeck' && hasPreserve) {
+            ally.preserved = true;
+          }
           ally.ephemeral = false;
           ally.damage = 0;
           ally.powerMod = 0;
           ally.lifeMod = 0;
           ally.rested = false;
+          ally.distant = false;
+          ally.fostered = false;
           player[destZone].push(ally);
           this.addLog(
             state,
-            `${ally.name} was destroyed and sent to ${destZone === 'banishment' ? 'Banishment (Ephemeral)' : 'Graveyard'}.`,
-            `${ally.nameZh} 被摧毀並進入${destZone === 'banishment' ? '放逐區（Ephemeral）' : '墓地'}。`,
+            `${ally.name} was destroyed and sent to ${
+              destZone === 'banishment'
+                ? 'Banishment (Ephemeral)'
+                : destZone === 'materialDeck'
+                  ? 'Material Deck (Preserved)'
+                  : 'Graveyard'
+            }.`,
+            `${ally.nameZh} 被摧毀並進入${
+              destZone === 'banishment'
+                ? '放逐區（Ephemeral）'
+                : destZone === 'materialDeck'
+                  ? '物質牌組（Preserved 保存）'
+                  : '墓地'
+            }。`,
             pid
           );
-          // Official On Death / On Destroy trigger
+          // Official On Death / On Destroy / On Leave / On Banish triggers
           const deathMatch = (ally.effect ?? '').match(/(?:On Death|On Destroy)\s*:\s*([^\n]+)/i);
-          if (deathMatch) {
+          if (deathMatch && destZone === 'graveyard') {
             this.resolveTriggerClause(state, ally, pid, deathMatch[1], 'On Death');
+          }
+          const leaveMatch = (ally.effect ?? '').match(/On Leave\s*:\s*([^\n]+)/i);
+          if (leaveMatch) {
+            this.resolveTriggerClause(state, ally, pid, leaveMatch[1], 'On Leave');
+          }
+          if (destZone === 'banishment') {
+            const banishMatch = (ally.effect ?? '').match(/On Banish\s*:\s*([^\n]+)/i);
+            if (banishMatch) {
+              this.resolveTriggerClause(state, ally, pid, banishMatch[1], 'On Banish');
+            }
           }
         }
       }
@@ -2221,33 +2420,61 @@ export class GameEngine {
   static moveUnitToZone(
     state: GameState,
     targetInstanceId: string,
-    toZone: 'graveyard' | 'banishment' | 'hand' | 'memory'
+    toZone: 'graveyard' | 'banishment' | 'hand' | 'memory',
+    isSacrifice = false
   ): void {
     const found = this.findCardAnywhere(state, targetInstanceId);
     if (!found) return;
     // Official GA Rule: Champions cannot be destroyed, banished, or returned to hand/memory from the field
     if (found.card.types.includes('CHAMPION')) return;
-    // Official GA Rule: Immortality objects cannot be destroyed or sent to Graveyard from the field
+    // Official GA Rule: Immortality objects cannot be destroyed, sacrificed, or sent to Graveyard from the field
     if (toZone === 'graveyard' && found.zone === 'field' && hasKeyword(found.card, 'Immortality')) return;
+    const wasOnField = found.zone === 'field';
     // Official GA Rule: If an ephemeral object would leave the field, banish it instead
-    let finalZone: ZoneName = found.zone === 'field' && found.card.ephemeral ? 'banishment' : toZone;
+    let finalZone: ZoneName = wasOnField && found.card.ephemeral ? 'banishment' : toZone;
+    // Official Preserve ruling: When a Preserve object is destroyed from field, put into material deck Preserved
+    if (finalZone === 'graveyard' && wasOnField && !isSacrifice && hasKeyword(found.card, 'Preserve')) {
+      finalZone = 'materialDeck';
+      found.card.preserved = true;
+    }
     // Official Renewable ruling: If a Renewable object would be banished from field, put it into owner's Material Deck instead
-    if (finalZone === 'banishment' && found.zone === 'field' && hasKeyword(found.card, 'Renewable')) {
+    if (finalZone === 'banishment' && wasOnField && hasKeyword(found.card, 'Renewable')) {
       finalZone = 'materialDeck';
     }
     found.player[found.zone].splice(found.index, 1);
     found.card.zone = finalZone;
     found.card.ephemeral = false;
     found.card.rested = false;
+    found.card.distant = false;
+    found.card.fostered = false;
     found.card.damage = 0;
     found.card.powerMod = 0;
     found.player[finalZone].push(found.card);
     this.addLog(
       state,
       `${found.card.name} moved to ${finalZone}.`,
-      `${found.card.nameZh} 移動至 ${finalZone}${finalZone === 'banishment' && toZone !== 'banishment' ? '（Ephemeral 替代放逐）' : ''}。`,
+      `${found.card.nameZh} 移動至 ${finalZone}${finalZone === 'banishment' && toZone !== 'banishment' ? '（Ephemeral 替代放逐）' : found.card.preserved && finalZone === 'materialDeck' ? '（Preserve 保存）' : ''}。`,
       found.player.id
     );
+    // Official Keyword #6, #7, #8: On Leave / On Sacrifice / On Banish triggers
+    if (wasOnField) {
+      const leaveMatch = (found.card.effect ?? '').match(/On Leave\s*:\s*([^\n]+)/i);
+      if (leaveMatch) {
+        this.resolveTriggerClause(state, found.card, found.player.id, leaveMatch[1], 'On Leave');
+      }
+      if (isSacrifice) {
+        const sacMatch = (found.card.effect ?? '').match(/On Sacrifice\s*:\s*([^\n]+)/i);
+        if (sacMatch) {
+          this.resolveTriggerClause(state, found.card, found.player.id, sacMatch[1], 'On Sacrifice');
+        }
+      }
+    }
+    if (finalZone === 'banishment') {
+      const banishMatch = (found.card.effect ?? '').match(/On Banish\s*:\s*([^\n]+)/i);
+      if (banishMatch) {
+        this.resolveTriggerClause(state, found.card, found.player.id, banishMatch[1], 'On Banish');
+      }
+    }
   }
 
   static payCosts(
@@ -2256,7 +2483,8 @@ export class GameEngine {
     handCostIds: string[],
     floatingGraveyardIds: string[],
     requiredCost: number,
-    reservableIds: string[] = []
+    reservableIds: string[] = [],
+    kindleLimit = 0
   ): { ok: boolean; error?: string } {
     const player = state.players[playerId];
     if (!player) return { ok: false, error: 'Player not found' };
@@ -2282,17 +2510,31 @@ export class GameEngine {
       }
     }
 
-    // Validate floating memory graveyard cards
-    const censerActive = state.playerOrder.some((pid) =>
-      state.players[pid].field.some((f) => f.slug === 'censer-of-restful-peace')
-    );
-    for (const id of floatingGraveyardIds) {
-      if (censerActive) {
-        return { ok: false, error: '場上有「Censer of Restful Peace」，墓地所有卡牌失去全部異能，無法使用 Floating Memory！' };
-      }
-      const card = player.graveyard.find((c) => c.instanceId === id);
-      if (!card || !hasKeyword(card, 'Floating Memory')) {
-        return { ok: false, error: 'Selected graveyard card does not have Floating Memory.' };
+    // Validate graveyard cost cards (Kindle N allows banishing up to N FIRE cards from graveyard for Reserve cost!)
+    if (floatingGraveyardIds.length > 0) {
+      const censerActive = state.playerOrder.some((pid) =>
+        state.players[pid].field.some((f) => f.slug === 'censer-of-restful-peace')
+      );
+      if (kindleLimit > 0) {
+        if (floatingGraveyardIds.length > kindleLimit) {
+          return { ok: false, error: `Kindle ${kindleLimit} 至多從墓地放逐 ${kindleLimit} 張火屬性牌！` };
+        }
+        for (const id of floatingGraveyardIds) {
+          const card = player.graveyard.find((c) => c.instanceId === id);
+          if (!card || !card.elements.some((e) => e.toUpperCase() === 'FIRE')) {
+            return { ok: false, error: 'Kindle 只能放逐墓地中的火屬性（FIRE）牌！' };
+          }
+        }
+      } else {
+        for (const id of floatingGraveyardIds) {
+          if (censerActive) {
+            return { ok: false, error: '場上有「Censer of Restful Peace」，墓地所有卡牌失去全部異能，無法使用 Floating Memory！' };
+          }
+          const card = player.graveyard.find((c) => c.instanceId === id);
+          if (!card || !hasKeyword(card, 'Floating Memory')) {
+            return { ok: false, error: 'Selected graveyard card does not have Floating Memory.' };
+          }
+        }
       }
     }
 
@@ -2445,15 +2687,27 @@ export class GameEngine {
     }
 
     const player = state.players[playerId];
-    let fromZone: 'hand' | 'banishment' = 'hand';
+    let fromZone: 'hand' | 'banishment' | 'graveyard' = 'hand';
+    let ephemerateCost: number | null = null;
     let cardIdx = player.hand.findIndex((c) => c.instanceId === cardInstanceId);
     if (cardIdx < 0) {
       cardIdx = player.banishment.findIndex((c) => c.instanceId === cardInstanceId && c.playableFromBanishment);
       if (cardIdx >= 0) fromZone = 'banishment';
     }
+    if (cardIdx < 0) {
+      const gyIdx = player.graveyard.findIndex((c) => c.instanceId === cardInstanceId);
+      if (gyIdx >= 0) {
+        const epCost = getEphemerateCost(player, player.graveyard[gyIdx]);
+        if (epCost !== null) {
+          cardIdx = gyIdx;
+          fromZone = 'graveyard';
+          ephemerateCost = epCost;
+        }
+      }
+    }
     if (cardIdx < 0) return { ok: false, error: 'Card not in hand.' };
 
-    const card = fromZone === 'hand' ? player.hand[cardIdx] : player.banishment[cardIdx];
+    const card = player[fromZone][cardIdx];
 
     // Check Dream Fairy / opposing name-lock effects
     for (const pid of state.playerOrder) {
@@ -2501,9 +2755,54 @@ export class GameEngine {
       }
     }
 
-    const reserveCost = calculateEffectiveCost(player, card, 'PLAY_CARD', state);
+    const reserveCost =
+      fromZone === 'graveyard' && ephemerateCost !== null
+        ? ephemerateCost
+        : calculateEffectiveCost(player, card, 'PLAY_CARD', state);
     if (handCostIds.includes(cardInstanceId)) {
       return { ok: false, error: 'Cannot use the card being played to pay its own cost.' };
+    }
+
+    // Official Delevel additional cost check (e.g. Innervate Agility / Fury / Knowledge)
+    const needsDelevelCost = /As an additional cost to activate this card,\s*\*?\*?delevel\*?\*? your champion/i.test(
+      card.effect ?? ''
+    );
+    if (needsDelevelCost) {
+      const champ = player.field.find((c) => c.instanceId === player.championInstanceId);
+      if (!champ || !champ.lineageCards || champ.lineageCards.length <= 1) {
+        return { ok: false, error: '此卡額外費用需要將英雄降級（Delevel），目前英雄無法降級（至少需 Lv.1）！' };
+      }
+    }
+
+    // Official ATTACK card & Command rules: Slow speed, cannot play on Turn 1, rests Champion (or Command Ally) as additional cost!
+    let attackAttacker: CardInstance | undefined;
+    if (card.types.includes('ATTACK')) {
+      if (state.turnNumber === 1) {
+        return { ok: false, error: '依官方規則，先攻玩家於第 1 回合不可使用攻擊（Attack）牌發動攻擊！' };
+      }
+      const cmdMatch = (card.effect ?? '').replace(/\*\*/g, '').match(/\bCommand(?:\s+(\w+))?\b/i);
+      if (cmdMatch) {
+        const reqSub = cmdMatch[1]?.toUpperCase();
+        attackAttacker = player.field.find(
+          (u) =>
+            u.types.includes('ALLY') &&
+            !u.rested &&
+            this.checkPrideObeys(player, u).ok &&
+            (!reqSub || reqSub === 'CARD' || u.subtypes.includes(reqSub) || u.classes.includes(reqSub))
+        );
+        if (!attackAttacker) {
+          return {
+            ok: false,
+            error: `此 Command 攻擊牌需要橫置一名清醒的${reqSub && reqSub !== 'CARD' ? ` ${reqSub} ` : ''}盟友來執行攻擊！`,
+          };
+        }
+      } else {
+        const champ = player.field.find((c) => c.instanceId === player.championInstanceId);
+        if (!champ || champ.rested) {
+          return { ok: false, error: '使用攻擊（Attack）牌需要橫置處於甦醒狀態的英雄作為額外費用！' };
+        }
+        attackAttacker = champ;
+      }
     }
 
     // Target validation (supports allowedTypes for Fracturize / Crystalline Mirror, subtypes for Byakko's Command, etc.)
@@ -2575,14 +2874,40 @@ export class GameEngine {
       .map((id) => player.hand.find((c) => c.instanceId === id))
       .filter((c): c is CardInstance => Boolean(c));
 
-    const payRes = this.payCosts(state, playerId, handCostIds, floatingGraveyardIds, reserveCost, reservableIds);
+    const kindleLimit = getKindleLimit(card);
+    const payRes = this.payCosts(
+      state,
+      playerId,
+      handCostIds,
+      floatingGraveyardIds,
+      reserveCost,
+      reservableIds,
+      kindleLimit
+    );
     if (!payRes.ok) return payRes;
+
+    // Pay additional cost: Delevel + Recover 5 (Innervate Agility / Fury / Knowledge)
+    if (needsDelevelCost) {
+      this.delevelChampion(state, playerId);
+      const recMatch = (card.effect ?? '').replace(/\*\*/g, '').match(/delevel your champion and recover (\d+)/i);
+      if (recMatch && player.championInstanceId) {
+        this.healUnit(state, player.championInstanceId, parseInt(recMatch[1], 10));
+      }
+    }
+
+    // Pay additional cost: Rest attacker for ATTACK card
+    if (attackAttacker) {
+      attackAttacker.rested = true;
+    }
 
     // Re-find card index after splicing cost cards
     const newIdx = player[fromZone].findIndex((c) => c.instanceId === cardInstanceId);
     const [played] = player[fromZone].splice(newIdx, 1);
     played.playableFromBanishment = false;
     played.ignoreElementalRequirements = false;
+    if (fromZone === 'graveyard' && ephemerateCost !== null) {
+      played.ephemeral = true;
+    }
 
     // Official Imbue N check (e.g. Fractal of Rain: Imbue 2 -> at least 2 paid cards share card's element)
     const imbueMatch = (played.effect ?? '').match(/\bImbue (\d+)\b/i);
@@ -2615,12 +2940,36 @@ export class GameEngine {
       description: `${player.name} plays ${played.name}`,
       descriptionZh: `${player.name} 打出 ${played.nameZh}`,
       cardSnapshot: played,
-      payload: { card: played },
+      payload: {
+        card: played,
+        ...(attackAttacker ? { attackerInstanceId: attackAttacker.instanceId } : {}),
+      },
     };
 
     state.stack.push(stackItem);
     state.consecutivePasses = 0;
     this.addLog(state, stackItem.description, stackItem.descriptionZh, playerId);
+
+    // Official Keyword #27: Prepare N optional additional cost
+    const prepMatch = (played.effect ?? '').replace(/\*\*/g, '').match(/\bPrepare (\d+)\b/i);
+    if (prepMatch) {
+      const reqPrep = parseInt(prepMatch[1], 10);
+      const champ = player.field.find((c) => c.instanceId === player.championInstanceId);
+      if (champ && (champ.counters['preparation'] ?? 0) >= reqPrep) {
+        this.openChoice(
+          state,
+          playerId,
+          'prepare-choice',
+          played.nameZh || played.name,
+          `【Prepare ${reqPrep}】是否從英雄移除 ${reqPrep} 個準備指示物（目前 ${champ.counters['preparation']} 個），使 ${played.nameZh} 成為「已準備 (Prepared)」？`,
+          [
+            { id: 'yes', label: `是，移除 ${reqPrep} 個準備指示物（Prepared）` },
+            { id: 'no', label: '否，不移除指示物' },
+          ],
+          { stackId: stackItem.id, prepareCost: reqPrep }
+        );
+      }
+    }
     return { ok: true };
   }
 
@@ -2658,6 +3007,26 @@ export class GameEngine {
       return { ok: false, error: '本回合已經進行過物質化。' };
     }
 
+    // Official Keyword #63: Preserved card in Material Deck may be returned to hand instead of materializing!
+    if (card.preserved && (isNormalMatPhase || hasTriggeredMat)) {
+      const [ret] = player.materialDeck.splice(matIdx, 1);
+      ret.preserved = false;
+      ret.zone = 'hand';
+      player.hand.push(ret);
+      if (hasTriggeredMat) {
+        player.pendingMaterialize -= 1;
+      } else {
+        player.materializedThisTurn = true;
+      }
+      this.addLog(
+        state,
+        `${player.name} returned Preserved card ${ret.name} from Material Deck to hand (instead of materializing).`,
+        `${player.name} 將已保存（Preserved）的 ${ret.nameZh} 從物質牌組拿回手牌（替代本回合物質化）！`,
+        playerId
+      );
+      return { ok: true };
+    }
+
     // Elemental requirements check (Champions themselves are exempt because leveling up is how you enable new elements!)
     if (!card.types.includes('CHAMPION')) {
       const elCheck = hasEnabledElements(player, card);
@@ -2669,7 +3038,7 @@ export class GameEngine {
       }
     }
 
-    // Lineage check for Champions
+    // Official Lineage check for Champions (Level +1 AND Lineage Character Name match!)
     if (card.types.includes('CHAMPION')) {
       const currentChamp = player.field.find((c) => c.instanceId === player.championInstanceId);
       const currentLevel = currentChamp?.level ?? 0;
@@ -2679,6 +3048,26 @@ export class GameEngine {
           ok: false,
           error: `英雄升級需依序進行（目前 Lv.${currentLevel}，無法直接物質化 Lv.${targetLevel}）。`,
         };
+      }
+      if (currentChamp) {
+        // Check Flawless Spirit of Mordred restriction
+        if (currentChamp.slug === 'flawless-spirit-of-mordred' && !/Mordred/i.test(card.name)) {
+          return { ok: false, error: 'Flawless Spirit of Mordred 只能升級為 Mordred 系列勇者！' };
+        }
+        // Check "<Name> Lineage" on Lv.2+ Champions
+        const linMatch = (card.effect ?? '').replace(/\*\*/g, '').match(/^([A-Za-z' ]+?)\s+Lineage\b/im);
+        if (linMatch && currentLevel >= 1) {
+          const reqName = linMatch[1].trim();
+          const hasLineageName = (currentChamp.lineage ?? [currentChamp.name]).some((n) =>
+            new RegExp(reqName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i').test(n)
+          );
+          if (!hasLineageName) {
+            return {
+              ok: false,
+              error: `血脈（Lineage）不符：${card.nameZh} 需要從「${reqName}」系列的前一階勇者升級！`,
+            };
+          }
+        }
       }
     }
 
@@ -2798,7 +3187,7 @@ export class GameEngine {
 
     // Stealth check: cannot attack a unit with Stealth unless attacker (or wielded weapon) has True Sight
     const hasTS = hasKeyword(attacker, 'True Sight') || (weapon ? hasKeyword(weapon, 'True Sight') : false);
-    if (hasKeyword(target, 'Stealth') && !hasTS) {
+    if (hasEffectiveStealth(state, target) && !hasTS) {
       return { ok: false, error: `${target.nameZh} 擁有「潛行 (Stealth)」，沒有真視無法攻擊！` };
     }
 
@@ -2818,6 +3207,13 @@ export class GameEngine {
       }
     }
 
+    const isCleave = hasKeyword(attacker, 'Cleave') || (weapon ? hasKeyword(weapon, 'Cleave') : false);
+    const critMatch = ((attacker.effect ?? '') + '\n' + (weapon?.effect ?? ''))
+      .replace(/\*\*/g, '')
+      .replace(/\([^)]*\)/g, ' ')
+      .match(/\bCritical (\d+)\b/i);
+    const criticalValue = critMatch ? parseInt(critMatch[1], 10) : 0;
+
     // Official GA Rule: Attacking rests the attacking unit (Champion or Ally)
     attacker.rested = true;
     state.phase = 'COMBAT_DEFEND';
@@ -2825,6 +3221,8 @@ export class GameEngine {
       attackerInstanceId,
       targetInstanceId,
       weaponInstanceId: weapon?.instanceId,
+      isCleave,
+      criticalValue,
       resolved: false,
     };
     state.priorityPlayerId = opponentId;
@@ -3118,7 +3516,10 @@ export class GameEngine {
 
     if (state.stack.length > 0) {
       this.resolveTopOfStack(state);
-      state.priorityPlayerId = state.activePlayerId;
+      // Preserve defending player's priority if an ATTACK card just resolved into COMBAT_DEFEND!
+      if (state.phase !== 'COMBAT_DEFEND') {
+        state.priorityPlayerId = state.activePlayerId;
+      }
       return { ok: true };
     }
 
@@ -3194,6 +3595,59 @@ export class GameEngine {
     }
 
     if (item.kind === 'CARD' && card) {
+      // Official Keyword #28: Track resolved Aenean Progression cards
+      if (hasKeyword(card, 'Aenean Progression')) {
+        controller.aeneanProgressionCount = (controller.aeneanProgressionCount ?? 0) + 1;
+      }
+
+      // Official ATTACK card resolution -> enters Intent & initiates Combat!
+      if (card.types.includes('ATTACK')) {
+        const oppId = state.playerOrder.find((id) => id !== item.controllerId);
+        const opp = oppId ? state.players[oppId] : undefined;
+        const attackerId =
+          (typeof item.payload?.attackerInstanceId === 'string' ? item.payload.attackerInstanceId : null) ??
+          controller.championInstanceId;
+        const attacker = attackerId ? controller.field.find((c) => c.instanceId === attackerId) : undefined;
+        // Pick legal target (explicit targetId, else awake Taunt, else opponent Champion)
+        const tauntTarget = opp?.field.find(
+          (u) => (u.types.includes('CHAMPION') || u.types.includes('ALLY')) && !u.rested && hasKeyword(u, 'Taunt')
+        );
+        const chosenTarget =
+          (item.targetIds[0] ? opp?.field.find((u) => u.instanceId === item.targetIds[0]) : undefined) ??
+          (!hasKeyword(card, 'Unblockable') ? tauntTarget : undefined) ??
+          (opp?.championInstanceId ? opp.field.find((u) => u.instanceId === opp.championInstanceId) : undefined);
+
+        if (attacker && chosenTarget && oppId) {
+          const isCleave = hasKeyword(card, 'Cleave') || hasKeyword(attacker, 'Cleave');
+          const critMatch = (card.effect ?? '').replace(/\*\*/g, '').replace(/\([^)]*\)/g, ' ').match(/\bCritical (\d+)\b/i);
+          state.phase = 'COMBAT_DEFEND';
+          state.combat = {
+            attackerInstanceId: attacker.instanceId,
+            targetInstanceId: chosenTarget.instanceId,
+            attackCardInstanceId: card.instanceId,
+            attackCard: card,
+            isCleave,
+            criticalValue: critMatch ? parseInt(critMatch[1], 10) : 0,
+            resolved: false,
+          };
+          state.priorityPlayerId = oppId;
+          state.consecutivePasses = 0;
+          this.addLog(
+            state,
+            `${attacker.name} attacks ${chosenTarget.name} using Attack card ${card.name} (Power ${card.power ?? 0})!`,
+            `${attacker.nameZh} 使用攻擊牌「${card.nameZh}」（力量 ${card.power ?? 0}）向 ${chosenTarget.nameZh} 發起攻擊！`,
+            item.controllerId
+          );
+          const atkMatch = (card.effect ?? '').replace(/\*\*/g, '').match(/On Attack\s*:\s*([^\n]+)/i);
+          if (atkMatch) {
+            this.resolveTriggerClause(state, card, item.controllerId, atkMatch[1], 'On Attack');
+          }
+          resolveAutomaticEffect(this.makeEffectContext(state, card, item, item.controllerId));
+          this.checkStateBasedActions(state);
+          return;
+        }
+      }
+
       const staysOnField =
         card.types.includes('ALLY') ||
         card.types.includes('REGALIA') ||
@@ -3323,6 +3777,22 @@ export class GameEngine {
             ]
           );
         }
+        // Official Keyword #59 & #9: Foster & On Foster at beginning of Recollection Phase
+        for (const c of active.field) {
+          if (c.types.includes('ALLY') && hasKeyword(c, 'Foster') && !c.damagedSinceLastTurn && !c.fostered) {
+            c.fostered = true;
+            this.addLog(
+              state,
+              `${c.name} became Fostered at Recollection Phase!`,
+              `${c.nameZh} 於回憶階段未曾受傷，成為「培育 (Fostered)」狀態！`,
+              active.id
+            );
+            const fosterMatch = (c.effect ?? '').replace(/\*\*/g, '').match(/On Foster\s*:\s*([^\n]+)/i);
+            if (fosterMatch) {
+              this.resolveTriggerClause(state, c, active.id, fosterMatch[1], 'On Foster');
+            }
+          }
+        }
         state.priorityPlayerId = active.id;
         break;
       }
@@ -3354,41 +3824,122 @@ export class GameEngine {
         break;
       }
       case 'COMBAT_DEFEND': {
-        // Resolve Combat Damage (including Champion's wielded Weapon power & durability!)
+        // Resolve Combat Damage (Weapon power & durability, Attack card power, Ranged N, Commanded Will N, Cleave, Critical N, Retaliation Rest / Steadfast / Ambush!)
         if (state.combat) {
           const attacker = this.findCardAnywhere(state, state.combat.attackerInstanceId)?.card;
           const weapon = state.combat.weaponInstanceId
             ? this.findCardAnywhere(state, state.combat.weaponInstanceId)?.card
             : undefined;
+          const attackCard = state.combat.attackCard;
           const defenderId = state.combat.interceptorInstanceId ?? state.combat.targetInstanceId;
-          const defender = this.findCardAnywhere(state, defenderId)?.card;
-          if (attacker && defender) {
+          const defenderFound = this.findCardAnywhere(state, defenderId);
+          const defender = defenderFound?.card;
+          if (attacker && defender && defenderFound) {
+            const attackerOwner = state.players[attacker.controllerId];
             const weaponPower =
               weapon && weapon.zone === 'field'
                 ? Math.max(0, (weapon.power ?? 0) + weapon.powerMod + (weapon.counters['buff'] ?? 0))
                 : 0;
-            const atkPower = Math.max(0, (attacker.power ?? 0) + attacker.powerMod) + weaponPower;
-            const defPower = Math.max(0, (defender.power ?? 0) + defender.powerMod);
-            const atkSourceName = weapon ? `${attacker.name} (${weapon.name})` : attacker.name;
+            const attackCardPower = attackCard ? Math.max(0, (attackCard.power ?? 0) + attackCard.powerMod) : 0;
+            // Official Keyword #41: Ranged N (+N power while Distant)
+            let rangedBonus = 0;
+            if (attacker.distant) {
+              const rMatch = (attacker.effect ?? '').replace(/\*\*/g, '').replace(/\([^)]*\)/g, ' ').match(/\bRanged (\d+)\b/i);
+              if (rMatch) rangedBonus = parseInt(rMatch[1], 10);
+            }
+            // Official Keyword #43: Commanded Will N (+N power when attacking with a Command card)
+            let cmdWillBonus = 0;
+            if (attackCard && hasKeyword(attackCard, 'Command')) {
+              const cwMatch = (attacker.effect ?? '').replace(/\*\*/g, '').replace(/\([^)]*\)/g, ' ').match(/\bCommanded Will (\d+)\b/i);
+              if (cwMatch) cmdWillBonus = parseInt(cwMatch[1], 10);
+            }
+            const atkPower =
+              Math.max(0, (attacker.power ?? 0) + attacker.powerMod) +
+              weaponPower +
+              attackCardPower +
+              rangedBonus +
+              cmdWillBonus;
+            const atkSourceName = attackCard
+              ? attackCard.name
+              : weapon
+                ? `${attacker.name} (${weapon.name})`
+                : attacker.name;
+
+            // Official Keyword #38: Cleave attacks ALL attackable objects defender controls!
+            const combatTargets: CardInstance[] = state.combat.isCleave
+              ? defenderFound.player.field.filter(
+                  (u) =>
+                    u.types.includes('CHAMPION') ||
+                    u.types.includes('ALLY') ||
+                    (u.types.includes('DOMAIN') && u.life !== null)
+                )
+              : [defender];
+
+            const critN = state.combat.criticalValue ?? 0;
             if (atkPower > 0) {
-              this.dealDamage(state, defender.instanceId, atkPower, atkSourceName, true);
-              const hitMatch = (attacker.effect ?? '').match(/On Hit:\s*([^\n]+)/i);
+              for (const tgt of combatTargets) {
+                if (critN > 0 && combatTargets.length === 1) {
+                  if (defenderFound.player.hand.length >= critN) {
+                    this.openChoice(
+                      state,
+                      defenderFound.player.id,
+                      'critical-discard',
+                      `Critical ${critN}（爆擊判定）`,
+                      `${atkSourceName} 具有「Critical ${critN}」！即將造成 ${atkPower} 點戰鬥傷害。\n是否棄掉 ${critN} 張手牌阻止爆擊？否則將承受雙倍（${atkPower * 2} 點）戰鬥傷害！`,
+                      [
+                        { id: 'discard', label: `棄掉 ${critN} 張手牌（承受 ${atkPower} 點傷害）` },
+                        { id: 'double', label: `不棄牌（承受雙倍 ${atkPower * 2} 點傷害）` },
+                      ],
+                      {
+                        criticalN: critN,
+                        targetInstanceId: tgt.instanceId,
+                        baseDamage: atkPower,
+                        sourceName: atkSourceName,
+                      }
+                    );
+                  } else {
+                    this.addLog(
+                      state,
+                      `Critical ${critN}: opponent lacks ${critN} cards to discard -> doubled damage (${atkPower * 2})!`,
+                      `爆擊 Critical ${critN}：對手手牌不足 ${critN} 張，自動造成雙倍戰鬥傷害（${atkPower * 2} 點）！`,
+                      attacker.controllerId
+                    );
+                    this.dealDamage(state, tgt.instanceId, atkPower * 2, atkSourceName, true);
+                  }
+                } else {
+                  this.dealDamage(state, tgt.instanceId, atkPower, atkSourceName, true);
+                }
+              }
+              const hitMatch = (attacker.effect ?? '').replace(/\*\*/g, '').match(/On Hit:\s*([^\n]+)/i);
               if (hitMatch) {
                 this.resolveTriggerClause(state, attacker, attacker.controllerId, hitMatch[1], 'On Hit');
               }
               if (weapon) {
-                const wHitMatch = (weapon.effect ?? '').match(/On Hit:\s*([^\n]+)/i);
+                const wHitMatch = (weapon.effect ?? '').replace(/\*\*/g, '').match(/On Hit:\s*([^\n]+)/i);
                 if (wHitMatch) {
                   this.resolveTriggerClause(state, weapon, weapon.controllerId, wHitMatch[1], 'On Hit');
                 }
               }
-              if (defender.zone === 'graveyard') {
-                const killMatch = (attacker.effect ?? '').match(/On Kill:\s*([^\n]+)/i);
+              if (attackCard) {
+                const acHitMatch = (attackCard.effect ?? '').replace(/\*\*/g, '').match(/On Hit:\s*([^\n]+)/i);
+                if (acHitMatch) {
+                  this.resolveTriggerClause(state, attackCard, attacker.controllerId, acHitMatch[1], 'On Hit');
+                }
+              }
+              if (combatTargets.some((t) => t.zone === 'graveyard')) {
+                const killMatch = (attacker.effect ?? '').replace(/\*\*/g, '').match(/On Kill:\s*([^\n]+)/i);
                 if (killMatch) {
                   this.resolveTriggerClause(state, attacker, attacker.controllerId, killMatch[1], 'On Kill');
                 }
+                if (attackCard) {
+                  const acKillMatch = (attackCard.effect ?? '').replace(/\*\*/g, '').match(/On Kill:\s*([^\n]+)/i);
+                  if (acKillMatch) {
+                    this.resolveTriggerClause(state, attackCard, attacker.controllerId, acKillMatch[1], 'On Kill');
+                  }
+                }
               }
             }
+
             // Official Weapon Durability Rule: remove 1 durability counter during Combat Damage step (even if damage is 0/prevented!)
             if (weapon && weapon.zone === 'field' && weapon.durability !== null && weapon.durability > 0) {
               const curDur = weapon.counters['durability'] ?? weapon.durability;
@@ -3401,16 +3952,43 @@ export class GameEngine {
               );
               this.checkStateBasedActions(state);
             }
-            // Counter-damage only if defender is an Ally and awake (or has Steadfast)
-            if (
-              defPower > 0 &&
-              defender.zone === 'field' &&
-              defender.types.includes('ALLY') &&
-              (!defender.rested || hasKeyword(defender, 'Steadfast'))
-            ) {
-              const retortMatch = (defender.effect ?? '').match(/\bRetort (\d+)\b/i);
+
+            // Official Retaliation Rule: Defending Ally (plus any non-defending Ambush Allies) retaliates; rests as cost UNLESS Steadfast!
+            const retaliators: CardInstance[] = [];
+            for (const tgt of combatTargets) {
+              if (tgt.zone === 'field' && tgt.types.includes('ALLY') && (!tgt.rested || hasKeyword(tgt, 'Steadfast'))) {
+                retaliators.push(tgt);
+              }
+            }
+            for (const amb of defenderFound.player.field) {
+              if (
+                amb.zone === 'field' &&
+                amb.types.includes('ALLY') &&
+                hasKeyword(amb, 'Ambush') &&
+                !retaliators.some((r) => r.instanceId === amb.instanceId) &&
+                (!amb.rested || hasKeyword(amb, 'Steadfast'))
+              ) {
+                retaliators.push(amb);
+              }
+            }
+            for (const ret of retaliators) {
+              const retPower = Math.max(0, (ret.power ?? 0) + ret.powerMod);
+              const retortMatch = (ret.effect ?? '').replace(/\*\*/g, '').match(/\bRetort (\d+)\b/i);
               const retortBonus = retortMatch ? parseInt(retortMatch[1], 10) : 0;
-              this.dealDamage(state, attacker.instanceId, defPower + retortBonus, defender.name, true);
+              if (retPower + retortBonus > 0 && attacker.zone === 'field') {
+                if (!hasKeyword(ret, 'Steadfast')) {
+                  ret.rested = true; // Official GA Rule: Non-Steadfast ally rests to retaliate!
+                }
+                this.dealDamage(state, attacker.instanceId, retPower + retortBonus, ret.name, true);
+              }
+            }
+
+            // Move resolved Attack card from Intent to Graveyard (or Banishment if Ephemeral)
+            if (attackCard && attackerOwner) {
+              const dest: ZoneName = attackCard.ephemeral ? 'banishment' : 'graveyard';
+              attackCard.zone = dest;
+              attackCard.ephemeral = false;
+              attackerOwner[dest].push(attackCard);
             }
           }
         }
@@ -3504,14 +4082,38 @@ export class GameEngine {
             c.rested = false;
             this.addLog(state, `${c.name} woke up due to Vigor.`, `${c.nameZh} 因「活力 (Vigor)」於結束階段甦醒。`, active.id);
           }
+          // Official Keyword #58: Agility N (Return N cards from memory to hand at beginning of End Phase)
+          const agilMatch = (c.effect ?? '').replace(/\*\*/g, '').replace(/\([^)]*\)/g, ' ').match(/\bAgility (\d+)\b/i);
+          if (agilMatch) {
+            const n = parseInt(agilMatch[1], 10);
+            let moved = 0;
+            while (moved < n && active.memory.length > 0) {
+              const mCard = active.memory.shift()!;
+              mCard.zone = 'hand';
+              active.hand.push(mCard);
+              moved++;
+            }
+            if (moved > 0) {
+              this.addLog(
+                state,
+                `${c.name} (Agility ${n}): returned ${moved} card(s) from memory to hand.`,
+                `${c.nameZh}（Agility ${n}）：於結束階段將 ${moved} 張牌從記憶區拿回手牌！`,
+                active.id
+              );
+            }
+          }
         }
         state.priorityPlayerId = active.id;
         break;
       }
       case 'END': {
-        // Switch turn & clear end-of-turn empower counters & expired named card taxes
+        // Switch turn & clear end-of-turn empower counters, Distant status, damagedSinceLastTurn, & expired named card taxes
         active.materializedThisTurn = false;
         active.materializeCountThisTurn = 0;
+        for (const c of active.field) {
+          c.distant = false;
+          c.damagedSinceLastTurn = false;
+        }
         const activeChamp = active.field.find((c) => c.instanceId === active.championInstanceId);
         if (activeChamp && (activeChamp.counters['empower'] ?? 0) > 0) {
           activeChamp.counters['empower'] = 0;

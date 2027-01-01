@@ -110,6 +110,11 @@ export interface CardInstance {
   activatedFromMemory?: boolean;
   grantedReservable?: boolean;
   grantedSpellshroudUntilTurn?: number;
+  grantedStealthUntilTurn?: number;
+  distant?: boolean;
+  fostered?: boolean;
+  preserved?: boolean;
+  prepared?: boolean;
   damage: number;
   preventDamage?: number;
   powerMod: number;
@@ -158,6 +163,7 @@ export interface PlayerState {
   materializedThisTurn: boolean;
   materializeCountThisTurn?: number;
   pendingMaterialize?: number;
+  aeneanProgressionCount?: number;
   pendingDeckView?: {
     id: string;
     sourceName: string;

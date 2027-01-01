@@ -78,9 +78,10 @@ export interface EffectContext {
   onObjectEntered: (controllerId: string, card: CardInstance) => void;
   banishFromMemory: (playerId: string, indices: number[]) => CardInstance[];
   levelUpChampion: (playerId: string) => boolean;
+  delevelChampion: (playerId: string) => boolean;
   transformCard: (targetInstanceId: string, wakeUp?: boolean) => boolean;
   restUnit: (targetInstanceId: string, rested: boolean) => void;
-  destroyOrBanish: (targetInstanceId: string, toZone: 'graveyard' | 'banishment' | 'hand' | 'memory') => void;
+  destroyOrBanish: (targetInstanceId: string, toZone: 'graveyard' | 'banishment' | 'hand' | 'memory', isSacrifice?: boolean) => void;
   addLog: (en: string, zh: string, playerId?: string) => void;
 }
 
@@ -121,6 +122,34 @@ export function hasKeyword(card: Pick<CardInstance, 'effect'>, keyword: string):
 
 export function hasEffectiveOmnishroud(card: CardInstance): boolean {
   return hasKeyword(card, 'Omnishroud');
+}
+
+export function hasEffectiveStealth(state: GameState, card: CardInstance): boolean {
+  if (
+    card.grantedStealthUntilTurn !== undefined &&
+    card.grantedStealthUntilTurn >= state.turnNumber
+  ) {
+    return true;
+  }
+  return hasKeyword(card, 'Stealth');
+}
+
+export function getKindleLimit(card: Pick<CardInstance, 'effect'>): number {
+  const m = stripMarkdown(card.effect ?? '').replace(/\([^)]*\)/g, ' ').match(/\bKindle (\d+)\b/i);
+  return m ? parseInt(m[1], 10) : 0;
+}
+
+export function getEphemerateCost(player: PlayerState, card: CardInstance): number | null {
+  const raw = stripMarkdown(card.effect ?? '');
+  for (const rawLine of raw.split(/\n+/)) {
+    const line = rawLine.trim();
+    if (!/\bEphemerate\b/i.test(line)) continue;
+    const bonus = checkLineBonusConditions(player, card, line);
+    if (!bonus.ok) continue;
+    const m = bonus.strippedLine.match(/\bEphemerate\s*[—:-]\s*\((\d+)\)/i);
+    if (m) return parseInt(m[1], 10);
+  }
+  return null;
 }
 
 export function hasEffectiveSpellshroud(
@@ -281,8 +310,16 @@ export function calculateEffectiveCost(
   const text = stripMarkdown(card.effect ?? '');
   const champ = player.field.find((c) => c.instanceId === player.championInstanceId);
   const isSpell = card.subtypes?.includes('SPELL') ?? false;
-  const effectiveLv = (champ?.level ?? 0) + (isSpell ? (champ?.counters['empower'] ?? 0) : 0);
+  const isAeneanSpell = isSpell && (card.subtypes?.includes('AENEAN') || /\bAenean\b/i.test(card.name ?? ''));
+  const elysianBonus =
+    isAeneanSpell && player.field.some((f) => hasKeyword(f, 'Elysian Aura')) ? 2 : 0;
+  const effectiveLv = (champ?.level ?? 0) + (isSpell ? (champ?.counters['empower'] ?? 0) : 0) + elysianBonus;
   const targetVerb = mode === 'MATERIALIZE' ? 'materialize' : 'activate';
+
+  // Official Keyword #28: Aenean Progression (+2 cost per resolved Aenean Progression card this game)
+  if (mode === 'PLAY_CARD' && hasKeyword(card, 'Aenean Progression')) {
+    cost += 2 * (player.aeneanProgressionCount ?? 0);
+  }
 
   for (const rawLine of text.split(/\n+/)) {
     const line = rawLine.trim();
@@ -1781,6 +1818,36 @@ const CUSTOM_EFFECTS: Record<string, EffectHandler> = {
       );
     }
   },
+  'innervate-agility': ({ controllerId, openChoice }) => {
+    openChoice(
+      controllerId,
+      'innervate-agility-choice',
+      'Innervate Agility',
+      '請選擇你的場上所有單位本回合獲得哪一項關鍵字：',
+      [
+        { id: 'stealth', label: '潛行 (Stealth) 直到回合結束' },
+        { id: 'spellshroud', label: '法術護罩 (Spellshroud) 直到回合結束' },
+      ]
+    );
+  },
+  'innervate-fury': ({ state, controllerId, buffUnit, addLog }) => {
+    const player = state.players[controllerId];
+    if (!player) return;
+    for (const u of player.field) {
+      if (u.types.includes('CHAMPION') || u.types.includes('ALLY')) {
+        buffUnit(u.instanceId, 2, 0);
+      }
+    }
+    addLog(
+      'Innervate Fury: units you control gain +2 power until end of turn.',
+      'Innervate Fury：你控制的所有單位本回合獲得 +2 攻擊力！',
+      controllerId
+    );
+  },
+  'innervate-knowledge': ({ controllerId, drawCards, addLog }) => {
+    drawCards(controllerId, 2);
+    addLog('Innervate Knowledge: drew 2 cards.', 'Innervate Knowledge：抽了 2 張牌！', controllerId);
+  },
 };
 
 function findNegatableStackItem(
@@ -2669,13 +2736,48 @@ export function resolveEffectClause(rawClause: string, ctx: EffectContext, skipY
       );
       resolvedAny = true;
     }
-  } else if (/\b(becomes distant|becomes fostered|gains? stealth)\b/i.test(clause)) {
-    ctx.addLog(
-      `${stackItem.name}: applied status/keyword effect.`,
-      `${stackItem.nameZh}：已套用狀態／關鍵字效果。`,
-      controllerId
-    );
-    resolvedAny = true;
+  }
+  if (/\bgains?\s+stealth\b/i.test(clause)) {
+    const targetId = stackItem.targetIds[0] ?? state.players[controllerId]?.championInstanceId;
+    const unit = state.playerOrder.flatMap((pid) => state.players[pid].field).find((u) => u.instanceId === targetId);
+    if (unit) {
+      unit.grantedStealthUntilTurn = state.turnNumber + (/beginning of your next turn/i.test(clause) ? 1 : 0);
+      ctx.addLog(
+        `${stackItem.name}: ${unit.name} gains Stealth.`,
+        `${stackItem.nameZh}：${unit.nameZh} 獲得「潛行 (Stealth)」！`,
+        controllerId
+      );
+      resolvedAny = true;
+    }
+  }
+  if (/\bbecomes?\s+distant\b/i.test(clause)) {
+    const targetId = stackItem.targetIds[0] ?? state.players[controllerId]?.championInstanceId;
+    const unit = state.playerOrder.flatMap((pid) => state.players[pid].field).find((u) => u.instanceId === targetId);
+    if (unit) {
+      unit.distant = true;
+      ctx.addLog(
+        `${stackItem.name}: ${unit.name} becomes Distant (until end of controller's turn).`,
+        `${stackItem.nameZh}：${unit.nameZh} 進入「遠距 (Distant)」狀態（直到控制者回合結束）！`,
+        controllerId
+      );
+      resolvedAny = true;
+    }
+  }
+  if (/\bbecomes?\s+fostered\b/i.test(clause)) {
+    const targetId = stackItem.targetIds[0] ?? ctx.source?.instanceId;
+    const unit = state.playerOrder.flatMap((pid) => state.players[pid].field).find((u) => u.instanceId === targetId);
+    if (unit) {
+      unit.fostered = true;
+      ctx.addLog(
+        `${stackItem.name}: ${unit.name} becomes Fostered.`,
+        `${stackItem.nameZh}：${unit.nameZh} 成為「培育 (Fostered)」狀態！`,
+        controllerId
+      );
+      resolvedAny = true;
+    }
+  }
+  if (/\bdelevel your champion\b/i.test(clause)) {
+    if (ctx.delevelChampion(controllerId)) resolvedAny = true;
   }
 
   // 8. Gains +X life / Recover X
@@ -2891,8 +2993,12 @@ export function checkLineBonusConditions(
         return { ok: false, strippedLine: rest, skipReason: '【職業加成】勇者職業不符' };
       }
     } else if (/^Element Bonus$/i.test(tag)) {
-      if (!card || !hasEnabledElements(player, card).ok) {
-        return { ok: false, strippedLine: rest, skipReason: '【元素加成】元素未啟用' };
+      // Official Keyword #12: Element Bonus strictly checks Champion's elements (incl. lineageElements), NOT Domain-enabled elements!
+      const champEls = new Set((champ?.lineageElements ?? champ?.elements ?? []).map((e) => e.toUpperCase()));
+      const cardEls = (card?.elements ?? []).map((e) => e.toUpperCase()).filter((e) => e !== 'NORM');
+      const matchesEl = cardEls.length === 0 || cardEls.some((el) => champEls.has(el));
+      if (!champ || !matchesEl) {
+        return { ok: false, strippedLine: rest, skipReason: '【元素加成】勇者屬性與此牌不符' };
       }
     } else if (/^Level (\d+)\+$/i.test(tag)) {
       const lv = parseInt(tag.match(/^Level (\d+)\+$/i)![1], 10);
@@ -2903,6 +3009,11 @@ export function checkLineBonusConditions(
       const mem = parseInt(tag.match(/^Memory (\d+)\+$/i)![1], 10);
       if (player.memory.length < mem) {
         return { ok: false, strippedLine: rest, skipReason: `【Memory ${mem}+】記憶區張數不足` };
+      }
+    } else if (/^Damage (\d+)\+$/i.test(tag)) {
+      const dmgReq = parseInt(tag.match(/^Damage (\d+)\+$/i)![1], 10);
+      if ((champ?.damage ?? 0) < dmgReq) {
+        return { ok: false, strippedLine: rest, skipReason: `【Damage ${dmgReq}+】勇者傷害指示物不足` };
       }
     } else if (/^(.+) Bonus$/i.test(tag)) {
       const who = tag.match(/^(.+) Bonus$/i)![1].trim();
@@ -2921,8 +3032,8 @@ export function resolveAutomaticEffect(ctx: EffectContext): boolean {
     const abClause = String(ctx.stackItem.payload.effectClause);
     if (abClause.startsWith('LINEAGE_RELEASE::')) {
       const [, innerSlug, lrEffect] = abClause.split('::');
+      const player = ctx.state.players[ctx.controllerId];
       if (innerSlug === 'guo-jia-blessed-scion') {
-        const player = ctx.state.players[ctx.controllerId];
         const fateIds = new Set(
           (player?.field ?? [])
             .filter(
@@ -2943,6 +3054,30 @@ export function resolveAutomaticEffect(ctx: EffectContext): boolean {
             it.targetIds.length === 0,
           filterLabelZh: '指定你 Fatestone / Fatebound 物件的效果',
         });
+        return true;
+      }
+      if (/^spirit-of-serene-/i.test(innerSlug)) {
+        if (player?.championInstanceId) ctx.healUnit(player.championInstanceId, 6);
+        ctx.addLog('Serene Spirit (Lineage Release): Recover 6.', '寧靜之靈【血脈解放】：回復 6 點生命！', ctx.controllerId);
+        return true;
+      }
+      if (innerSlug === 'spirit-of-purity') {
+        for (const pid of ctx.state.playerOrder) {
+          const pl = ctx.state.players[pid];
+          let b = 0;
+          while (b < 2 && pl.graveyard.length > 0) {
+            const c = pl.graveyard.shift()!;
+            c.zone = 'banishment';
+            pl.banishment.push(c);
+            b++;
+          }
+        }
+        ctx.addLog('Spirit of Purity (Lineage Release): each player banished up to 2 cards from graveyard.', '純淨之靈【血脈解放】：雙方玩家各自從墓地放逐至多 2 張牌！', ctx.controllerId);
+        return true;
+      }
+      if (innerSlug === 'diana-keen-huntress') {
+        ctx.grantMaterialize(ctx.controllerId, 1);
+        ctx.addLog('Diana, Keen Huntress (Lineage Release): materialize a Gun card from your material deck.', 'Diana, Keen Huntress【血脈解放】：可從物質牌組物質化 1 張 Gun 牌！', ctx.controllerId);
         return true;
       }
       resolveEffectClause(lrEffect || '', ctx);
@@ -3029,9 +3164,24 @@ export function resolveAutomaticEffect(ctx: EffectContext): boolean {
   const player = ctx.state.players[ctx.controllerId];
   let resolvedAny = false;
   for (const line of lines) {
+    // Handle inline "Base sentence. Class Bonus: Replacement sentence instead." (common in older sets like Incendiary Fractal)
+    let effectiveLine = line;
+    const inlineCB = line.match(/^([\s\S]+?)\.\s*Class Bonus:\s*([\s\S]+)$/i);
+    if (inlineCB && player) {
+      if (ctx.source && matchesClassBonus(player, ctx.source)) {
+        if (/\binstead\b/i.test(inlineCB[2])) {
+          effectiveLine = inlineCB[2].trim();
+        } else {
+          if (resolveEffectClause(inlineCB[1].trim(), ctx)) resolvedAny = true;
+          effectiveLine = inlineCB[2].trim();
+        }
+      } else {
+        effectiveLine = inlineCB[1].trim();
+      }
+    }
     const bonusCheck = player
-      ? checkLineBonusConditions(player, ctx.source, line)
-      : { ok: true, strippedLine: line };
+      ? checkLineBonusConditions(player, ctx.source, effectiveLine)
+      : { ok: true, strippedLine: effectiveLine };
     if (!bonusCheck.ok) {
       ctx.addLog(
         `${ctx.stackItem.name}: skipped bonus (${bonusCheck.skipReason}).`,
