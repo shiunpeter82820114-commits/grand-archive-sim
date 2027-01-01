@@ -633,7 +633,9 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
     }
     const optional = /up to one target|you may/i.test(fieldTargetText);
     const another = /\banother target\b/i.test(fieldTargetText);
-    const subMatch = fieldTargetText.match(/target\s+(?!opposing\b|attacking\b)(\w+)\s+ally\b/i);
+    const subMatch =
+      fieldTargetText.match(/target\s+(?!opposing\b|attacking\b)(\w+)\s+ally\b/i) ??
+      fieldTargetText.match(/\btarget\s+(Beast|Shenju|Fatebound|Chessman|Horse|Animal|Human|Automaton|Slime)\b/i);
     const reqSubtype = subMatch ? subMatch[1].toUpperCase() : undefined;
     const allyItemWeapon = /target\s+ally,\s*item,\s*or\s*weapon/i.test(fieldTargetText);
     const itemOrWeapon = !allyItemWeapon && /target\s+(?:an?\s+)?item\s+or\s+weapon/i.test(fieldTargetText);
@@ -646,7 +648,7 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
     const allyOnly =
       !allyItemWeapon &&
       !itemOrWeapon &&
-      /\btarget\s+(?:\w+\s+)?ally\b/i.test(fieldTargetText) &&
+      (/\btarget\s+(?:\w+\s+)?ally\b/i.test(fieldTargetText) || Boolean(reqSubtype)) &&
       !/champion or ally/i.test(fieldTargetText);
     const champOnly =
       /\btarget\s+champion\b/i.test(fieldTargetText) && !/champion or ally/i.test(fieldTargetText);
@@ -911,8 +913,111 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
     setPendingPlay({ mode: 'MATERIALIZE', card, requiredCost: cost });
   };
 
-  const getActivationInfos = (unit: CardInstance): Array<{ cost: number; label: string; abilityIndex: number; effectClause: string }> => {
-    const out: Array<{ cost: number; label: string; abilityIndex: number; effectClause: string }> = [];
+  const getLineageReleaseMeta = (lc: CardInstance): {
+    canTrigger: boolean;
+    isUrgentNegate: boolean;
+    summaryZh: string;
+    reasonZh: string;
+  } => {
+    const lt = (lc.effect ?? '').replace(/\*\*/g, '').replace(/\*(.*?)\*/g, '$1');
+    const m = lt.match(/Lineage Release\s*[—:-]\s*([^\n]+)/i);
+    if (!m || !me) {
+      return { canTrigger: false, isUrgentNegate: false, summaryZh: '', reasonZh: '' };
+    }
+    if (lc.slug === 'guo-jia-blessed-scion') {
+      const fateIds = new Set(
+        me.field
+          .filter(
+            (u) =>
+              u.subtypes.includes('FATESTONE') ||
+              u.subtypes.includes('FATEBOUND') ||
+              /fatestone|fatebound/i.test(u.name)
+          )
+          .map((u) => u.instanceId)
+      );
+      const hasMatch =
+        gameState.stack.length > 0 &&
+        gameState.stack.some(
+          (it) =>
+            it.targetIds.some((t) => fateIds.has(t)) ||
+            (fateIds.size > 0 &&
+              it.controllerId !== me.id &&
+              it.targetIds.length === 0 &&
+              /\b(fatestone|fatebound|all non-champion|all items|all allies|destroy all)\b/i.test(
+                it.cardSnapshot?.effect ?? ''
+              ))
+        );
+      return {
+        canTrigger: hasMatch,
+        isUrgentNegate: hasMatch,
+        summaryZh: '反擊以你控制的 Fatestone / Fatebound 為目標的牌或觸發',
+        reasonZh:
+          gameState.stack.length === 0
+            ? '目前堆疊為空（待對手使用以你命石／命縛為目標的效果時可即時觸發）'
+            : hasMatch
+              ? '堆疊上有以你 Fatestone / Fatebound 為目標的效果，可立即反擊！'
+              : '目前堆疊上沒有以你 Fatestone / Fatebound 為目標的效果',
+      };
+    }
+    if (lc.slug === 'ciel-omenbringer') {
+      const omens = me.banishment.filter((b) => (b.counters?.['omen'] ?? 0) > 0).length;
+      return {
+        canTrigger: omens >= 6,
+        isUrgentNegate: false,
+        summaryZh: '啟動你的 1 張 Omen（需至少 6 張 Omen）',
+        reasonZh: omens >= 6 ? `目前已有 ${omens} 張 Omen，可立即發動！` : `目前 Omen 數不足（${omens}/6）`,
+      };
+    }
+    if (/^spirit-of-serene-/i.test(lc.slug)) {
+      return { canTrigger: true, isUrgentNegate: false, summaryZh: '回復 6 點生命 (Recover 6)', reasonZh: '可隨時發動' };
+    }
+    if (lc.slug === 'spirit-of-purity') {
+      return { canTrigger: true, isUrgentNegate: false, summaryZh: '雙方各從墓地放逐 2 張牌', reasonZh: '可隨時發動' };
+    }
+    if (lc.slug === 'diana-keen-huntress') {
+      return { canTrigger: true, isUrgentNegate: false, summaryZh: '從物質牌組物質化 1 張 Gun', reasonZh: '可隨時發動' };
+    }
+    if (lc.slug === 'alice-distorted-queen') {
+      return { canTrigger: true, isUrgentNegate: false, summaryZh: '回復 2+血脈張數 點生命', reasonZh: '可隨時發動' };
+    }
+    if (lc.slug === 'alice-golden-queen') {
+      return { canTrigger: true, isUrgentNegate: false, summaryZh: '清醒 Chessman 盟友本回合防止 3 點傷害', reasonZh: '可隨時發動' };
+    }
+    const needsStack = /\bnegate\b/i.test(m[1]);
+    return {
+      canTrigger: !needsStack || gameState.stack.length > 0,
+      isUrgentNegate: needsStack && gameState.stack.length > 0,
+      summaryZh: m[1].trim(),
+      reasonZh: needsStack && gameState.stack.length === 0 ? '需堆疊上有目標' : '可隨時發動',
+    };
+  };
+
+  const getAvailableLineageReleases = (): Array<{
+    champ: CardInstance;
+    innerCard: CardInstance;
+    summaryZh: string;
+    isUrgentNegate: boolean;
+  }> => {
+    if (!me || isSpectator || !isMyPriority) return [];
+    const champ = me.field.find((c) => c.instanceId === me.championInstanceId);
+    if (!champ || !champ.lineageCards || champ.lineageCards.length <= 1) return [];
+    const inner = champ.lineageCards.slice(0, -1);
+    const ready: Array<{ champ: CardInstance; innerCard: CardInstance; summaryZh: string; isUrgentNegate: boolean }> = [];
+    for (let i = inner.length - 1; i >= 0; i--) {
+      const lc = inner[i];
+      if (!/Lineage Release/i.test(lc.effect ?? '')) continue;
+      const meta = getLineageReleaseMeta(lc);
+      if (meta.canTrigger) {
+        ready.push({ champ, innerCard: lc, summaryZh: meta.summaryZh, isUrgentNegate: meta.isUrgentNegate });
+      }
+    }
+    return ready;
+  };
+
+  const getActivationInfos = (
+    unit: CardInstance
+  ): Array<{ cost: number; label: string; abilityIndex: number; effectClause: string; lineageCardInstanceId?: string }> => {
+    const out: Array<{ cost: number; label: string; abilityIndex: number; effectClause: string; lineageCardInstanceId?: string }> = [];
     // Check Lineage Release on inner lineage of Champion (e.g. Guo Jia, Blessed Scion under Lv.3 Guo Jia, Heaven's Favored)
     if (unit.types.includes('CHAMPION') && unit.lineageCards && unit.lineageCards.length > 1) {
       const inner = unit.lineageCards.slice(0, -1);
@@ -921,9 +1026,16 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
         const lt = (lc.effect ?? '').replace(/\*\*/g, '').replace(/\*(.*?)\*/g, '$1');
         const m = lt.match(/Lineage Release\s*[—:-]\s*([^\n]+)/i);
         if (m) {
-          const needsStack = /\bnegate\b/i.test(m[1]);
-          if (!needsStack || gameState.stack.length > 0) {
-            out.push({ cost: 0, label: '⚡ 血脈解放', abilityIndex: out.length, effectClause: m[1] });
+          const meta = getLineageReleaseMeta(lc);
+          if (meta.canTrigger) {
+            const shortName = (lc.nameZh || lc.name).split(/[,，\s]/)[0];
+            out.push({
+              cost: 0,
+              label: `⚡ 血脈解放(${shortName})`,
+              abilityIndex: out.length,
+              effectClause: m[1],
+              lineageCardInstanceId: lc.instanceId,
+            });
           }
         }
       }
@@ -1159,9 +1271,14 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
             const isIntercept = /\bIntercept\b/i.test(kwText);
             const isShroud = hasClientOmnishroud(unit) || hasClientSpellshroud(unitOwner, unit);
             const isTrueSight = /\bTrue Sight\b/i.test(kwText);
-            if (!isStealth && !isTaunt && !isIntercept && !isShroud && !isTrueSight && !isReservableReady && !unit.distant && !unit.fostered) return null;
+            if (!isStealth && !isTaunt && !isIntercept && !isShroud && !isTrueSight && !isReservableReady && !unit.distant && !unit.fostered && !(unit.doubleOnAttackUntilTurn !== undefined && unit.doubleOnAttackUntilTurn >= gameState.turnNumber)) return null;
             return (
               <div className="absolute bottom-1 right-1 flex flex-wrap justify-end gap-0.5">
+                {unit.doubleOnAttackUntilTurn !== undefined && unit.doubleOnAttackUntilTurn >= gameState.turnNumber && (
+                  <span className="rounded bg-amber-500/95 px-1 py-0.5 text-[9px] font-black text-slate-950 shadow ring-1 ring-amber-200">
+                    ⚡{1 + (unit.onAttackExtraTriggers ?? 1)}×攻擊觸發
+                  </span>
+                )}
                 {unit.distant && (
                   <span className="rounded bg-violet-600/95 px-1 py-0.5 text-[9px] font-bold text-white shadow">
                     🏹 遠距
@@ -1302,7 +1419,7 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
             {isMyPriority &&
               getActivationInfos(unit).map((actInfo) => (
                 <button
-                  key={actInfo.abilityIndex}
+                  key={`${actInfo.abilityIndex}-${actInfo.lineageCardInstanceId ?? ''}`}
                   onClick={(e) => {
                     e.stopPropagation();
                     const isLR = actInfo.label.includes('血脈解放');
@@ -1314,6 +1431,7 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
                         type: 'ACTIVATE_ABILITY',
                         cardInstanceId: unit.instanceId,
                         abilityIndex: actInfo.abilityIndex,
+                        ...(actInfo.lineageCardInstanceId ? { lineageCardInstanceId: actInfo.lineageCardInstanceId } : {}),
                       });
                     } else {
                       setHoveredCard(null);
@@ -1689,6 +1807,39 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
               </span>
             )}
           </div>
+
+          {/* Prominent Lineage Release Quick-Action Bar (Impossible to miss when Guo Jia Lv.2 or any Inner Lineage Release is ready!) */}
+          {(() => {
+            const readyLRs = getAvailableLineageReleases();
+            if (readyLRs.length === 0) return null;
+            return (
+              <div className="flex flex-wrap items-center gap-2 rounded-xl border-2 border-amber-400/90 bg-gradient-to-r from-purple-950/90 via-amber-950/70 to-purple-950/90 px-3 py-2 shadow-lg">
+                <span className="text-xs font-black text-amber-300">
+                  ⚡ 可發動血脈解放 (Lineage Release)：
+                </span>
+                {readyLRs.map((lr) => (
+                  <button
+                    key={lr.innerCard.instanceId}
+                    onClick={() =>
+                      sendAction({
+                        type: 'ACTIVATE_ABILITY',
+                        cardInstanceId: lr.champ.instanceId,
+                        lineageCardInstanceId: lr.innerCard.instanceId,
+                      })
+                    }
+                    className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-black shadow transition ${
+                      lr.isUrgentNegate
+                        ? 'animate-pulse bg-amber-400 text-slate-950 hover:bg-amber-300 ring-2 ring-amber-200'
+                        : 'bg-purple-500 text-white hover:bg-purple-400'
+                    }`}
+                  >
+                    <span>⚡ 放逐 {lr.innerCard.nameZh || lr.innerCard.name}</span>
+                    <span className="opacity-80">— {lr.summaryZh}</span>
+                  </button>
+                ))}
+              </div>
+            );
+          })()}
         </div>
 
         {/* Player Field + Memory + Zones */}
@@ -2880,6 +3031,35 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
               </button>
             </div>
             <div className="flex-1 overflow-y-auto p-4">
+              {(() => {
+                const stackNegateLRs = getAvailableLineageReleases().filter((lr) => lr.isUrgentNegate);
+                if (stackNegateLRs.length === 0) return null;
+                return (
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border-2 border-amber-400 bg-amber-950/50 p-3">
+                    <span className="text-xs font-black text-amber-200">
+                      ⚡ 內層血脈可立即反擊此堆疊目標！
+                    </span>
+                    <div className="flex flex-wrap gap-2">
+                      {stackNegateLRs.map((lr) => (
+                        <button
+                          key={lr.innerCard.instanceId}
+                          onClick={() => {
+                            sendAction({
+                              type: 'ACTIVATE_ABILITY',
+                              cardInstanceId: lr.champ.instanceId,
+                              lineageCardInstanceId: lr.innerCard.instanceId,
+                            });
+                            setShowStackModal(false);
+                          }}
+                          className="rounded-lg bg-amber-400 px-3 py-1.5 text-xs font-black text-slate-950 hover:bg-amber-300"
+                        >
+                          ⚡ 血脈解放反擊：{lr.innerCard.nameZh || lr.innerCard.name}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })()}
               {gameState.stack.length === 0 ? (
                 <div className="py-12 text-center text-sm text-slate-400">目前堆疊為空</div>
               ) : (
@@ -3126,12 +3306,14 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-4">
                 {(viewingLineageChamp.lineageCards ?? [viewingLineageChamp]).map((lc, idx, arr) => {
                   const isTop = idx === arr.length - 1;
-                  const hasLR = !isTop && /Lineage Release/i.test(lc.effect ?? '');
+                  const hasLRText = /Lineage Release/i.test(lc.effect ?? '');
+                  const hasLR = !isTop && hasLRText;
+                  const lrMeta = hasLR ? getLineageReleaseMeta(lc) : null;
                   const canTriggerLR =
                     hasLR &&
+                    Boolean(lrMeta?.canTrigger) &&
                     viewingLineageChamp.controllerId === playerId &&
-                    isMyPriority &&
-                    (!/\bnegate\b/i.test(lc.effect ?? '') || gameState.stack.length > 0);
+                    isMyPriority;
                   return (
                     <div
                       key={`${lc.instanceId}-${idx}`}
@@ -3171,18 +3353,29 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
                       <div className="mt-1 whitespace-pre-wrap text-[11px] leading-relaxed text-slate-300">
                         {lc.effectZh || lc.effect || '（無效果）'}
                       </div>
+                      {isTop && hasLRText && (
+                        <div className="mt-2 rounded-lg border border-amber-500/40 bg-amber-950/40 p-2 text-[10px] font-semibold text-amber-200">
+                          ℹ️ 血脈解放（Lineage Release）須先升級至下一階，使此卡進入「內層血脈」後方可放逐發動。
+                        </div>
+                      )}
+                      {hasLR && !canTriggerLR && lrMeta && viewingLineageChamp.controllerId === playerId && (
+                        <div className="mt-2 rounded-lg border border-slate-700 bg-slate-900/90 p-2 text-[10px] text-slate-300">
+                          ⏳ {isMyPriority ? lrMeta.reasonZh : '需於你的響應時機 (Opportunity) 發動'}
+                        </div>
+                      )}
                       {canTriggerLR && (
                         <button
                           onClick={() => {
                             sendAction({
                               type: 'ACTIVATE_ABILITY',
                               cardInstanceId: viewingLineageChamp.instanceId,
+                              lineageCardInstanceId: lc.instanceId,
                             });
                             setViewingLineageChamp(null);
                           }}
                           className="mt-2 w-full rounded-lg bg-amber-500 py-1.5 text-xs font-bold text-slate-950 hover:bg-amber-400"
                         >
-                          ⚡ 立即發動血脈解放 (Lineage Release)
+                          ⚡ 立即發動血脈解放 ({lc.nameZh || lc.name})
                         </button>
                       )}
                     </div>

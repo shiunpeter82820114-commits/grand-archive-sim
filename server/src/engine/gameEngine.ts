@@ -14,6 +14,7 @@ import type {
 } from '../types.js';
 import {
   calculateEffectiveCost,
+  getActivatedAbilities,
   getActivatedAbility,
   getBrewRequirements,
   getCardDataFromCache,
@@ -617,6 +618,31 @@ export class GameEngine {
       if (!pl) continue;
       for (const f of [...pl.field]) {
         if (f.instanceId === enteredCard.instanceId && f.slug !== 'meadowbloom-dryad') continue;
+
+        // Charon, Limbus Operator: "Whenever a Fractal object enters the field under your control, trigger each of CARDNAME's on enter abilities."
+        if (
+          f.slug === 'charon-limbus-operator' &&
+          pid === controllerId &&
+          enteredCard.instanceId !== f.instanceId &&
+          (enteredCard.subtypes.includes('FRACTAL') || /fractal/i.test(enteredCard.name))
+        ) {
+          const dummyItem: StackItem = {
+            id: uuid(),
+            sourceInstanceId: f.instanceId,
+            slug: f.slug,
+            name: `${f.name} (On Enter Re-trigger)`,
+            nameZh: `${f.nameZh}（Fractal 進場再次觸發）`,
+            controllerId: pid,
+            kind: 'TRIGGER',
+            targetIds: [],
+            description: 'Charon re-triggers On Enter (Cascade)',
+            descriptionZh: 'Charon, Limbus Operator 因 Fractal 進場再次觸發進場異能！',
+          };
+          resolveCascadeBlock(
+            (f.effect ?? '').replace(/\*\*/g, ''),
+            this.makeEffectContext(state, f, dummyItem, pid)
+          );
+        }
 
         // Wildgrowth Fatestone: "[Guo Jia Bonus] Whenever another wind element object enters the field under your control, put a buff counter on Wildgrowth Fatestone. Then if there are six or more buff counters on Wildgrowth Fatestone, you may transform it."
         if (
@@ -1508,6 +1534,28 @@ export class GameEngine {
           playerId
         );
       }
+      // Queue remaining triggers from Seiryuu's Command ("trigger all of its on attack abilities twice")!
+      const remaining = typeof payload?.remainingTriggers === 'number' ? payload.remainingTriggers : 0;
+      const triggerIndex = typeof payload?.triggerIndex === 'number' ? payload.triggerIndex : 1;
+      const totalTriggers = typeof payload?.totalTriggers === 'number' ? payload.totalTriggers : 1;
+      if (remaining > 0) {
+        this.openChoice(
+          state,
+          playerId,
+          'seiryuu-azure-dragon-attack',
+          `Seiryuu, Azure Dragon（第 ${triggerIndex + 1} / ${totalTriggers} 次觸發）`,
+          `【Seiryuu's Command 額外觸發 · 第 ${triggerIndex + 1}/${totalTriggers} 次】【郭嘉加成】【攻擊時】請選擇一項效果：`,
+          [
+            { id: 'arcane_blast', label: '生成一張 Arcane Blast 並放逐之（放逐區中可無視屬性需求使用）' },
+            { id: 'empower', label: '獲得 Empower X+2（X 為放逐區 arcane 屬性牌數量）' },
+          ],
+          {
+            remainingTriggers: remaining - 1,
+            triggerIndex: triggerIndex + 1,
+            totalTriggers,
+          }
+        );
+      }
       return { ok: true };
     }
 
@@ -2022,6 +2070,62 @@ export class GameEngine {
         return { ok: true };
       }
 
+      if (slug === 'ciel-omen-activate') {
+        const chosenId = chosenIds[0];
+        if (chosenId) {
+          const bIdx = player.banishment.findIndex((c) => c.instanceId === chosenId);
+          if (bIdx >= 0) {
+            const [omenCard] = player.banishment.splice(bIdx, 1);
+            omenCard.zone = 'field';
+            state.stack.push({
+              id: uuid(),
+              sourceInstanceId: omenCard.instanceId,
+              slug: omenCard.slug,
+              name: omenCard.name,
+              nameZh: omenCard.nameZh,
+              controllerId: playerId,
+              kind: 'CARD',
+              targetIds: [],
+              description: `${player.name} activated Omen ${omenCard.name} via Ciel, Omenbringer (Lineage Release)`,
+              descriptionZh: `${player.name} 透過 Ciel, Omenbringer【血脈解放】啟動了 Omen「${omenCard.nameZh}」！`,
+              cardSnapshot: omenCard,
+              payload: { card: omenCard },
+            });
+            state.consecutivePasses = 0;
+            this.addLog(
+              state,
+              `Ciel, Omenbringer (Lineage Release): activated Omen ${omenCard.name}.`,
+              `Ciel, Omenbringer【血脈解放】：啟動了 Omen「${omenCard.nameZh}」！`,
+              playerId
+            );
+          }
+        }
+        return { ok: true };
+      }
+
+      if (slug === 'ciel-valet-omen') {
+        const chosenId = chosenIds[0];
+        if (chosenId) {
+          const hIdx = player.hand.findIndex((c) => c.instanceId === chosenId);
+          const gIdx = hIdx < 0 ? player.graveyard.findIndex((c) => c.instanceId === chosenId) : -1;
+          const srcZone = hIdx >= 0 ? 'hand' : gIdx >= 0 ? 'graveyard' : null;
+          const idx = hIdx >= 0 ? hIdx : gIdx;
+          if (srcZone && idx >= 0) {
+            const [oc] = player[srcZone].splice(idx, 1);
+            oc.zone = 'banishment';
+            oc.counters['omen'] = (oc.counters['omen'] ?? 0) + 1;
+            player.banishment.push(oc);
+            this.addLog(
+              state,
+              `Ciel, Loyal Valet (Inherited Effect): banished ${oc.name} with an omen counter!`,
+              `Ciel, Loyal Valet【繼承效果】：放逐 ${oc.nameZh} 並放置 1 個 omen 指示物！`,
+              playerId
+            );
+          }
+        }
+        return { ok: true };
+      }
+
       if (slug === 'diao-chan-memory-spell') {
         const chosenId = chosenIds[0];
         if (!chosenId) {
@@ -2525,7 +2629,15 @@ export class GameEngine {
           continue;
         }
         const linkLifeBonus = getLinkedBuffs(player, card).lifeDelta;
-        const totalLife = (card.life ?? 0) + card.lifeMod + linkLifeBonus;
+        // Official Inherited Effect: Curse cards in champion's lineage with "This object gets -N [LIFE]" (e.g. Malevolent Vow -2, Profane Bindings -5, Sinistre Stab -3)
+        let lineageLifeDelta = 0;
+        if (card.types.includes('CHAMPION') && card.lineageCards?.length) {
+          for (const lc of card.lineageCards) {
+            const lm = (lc.effect ?? '').replace(/\*\*/g, '').match(/Inherited Effect[\s\S]{0,30}This object gets -(\d+)\s*\[?LIFE\]?/i);
+            if (lm) lineageLifeDelta -= parseInt(lm[1], 10);
+          }
+        }
+        const totalLife = (card.life ?? 0) + card.lifeMod + linkLifeBonus + lineageLifeDelta;
         if (card.types.includes('CHAMPION')) {
           if (totalLife > 0 && card.damage >= totalLife) {
             // Lu Bu, Indomitable Titan: "[Diao Chan Bonus] If your champion would die with exactly 32 damage counters, banish them, transform Lu Bu, and destroy all other objects you control instead."
@@ -3319,9 +3431,53 @@ export class GameEngine {
     played.zone = 'field'; // Temporarily represented on stack, then moves to field or graveyard
 
     // Track played card types & subtypes this turn (for "As long as you've activated a Spell/Command/Melody card this turn")
+    const hadMageActionBefore = (player.playedTypesThisTurn ?? []).includes('__MAGE_ACTION__');
     player.playedTypesThisTurn = Array.from(
-      new Set([...(player.playedTypesThisTurn ?? []), ...played.types, ...played.subtypes])
+      new Set([
+        ...(player.playedTypesThisTurn ?? []),
+        ...played.types,
+        ...played.subtypes,
+        ...(played.types.includes('ACTION') && played.classes.includes('MAGE') ? ['__MAGE_ACTION__'] : []),
+      ])
     );
+    // Inherited Effect: Rai, Archmage ("Whenever you activate your first Mage action card each turn, put an enlighten counter on your champion.")
+    if (!hadMageActionBefore && played.types.includes('ACTION') && played.classes.includes('MAGE')) {
+      const ch = player.field.find((c) => c.instanceId === player.championInstanceId);
+      if (ch && (ch.slug === 'rai-archmage' || (ch.lineageCards ?? []).some((lc) => lc.slug === 'rai-archmage'))) {
+        ch.counters['enlighten'] = (ch.counters['enlighten'] ?? 0) + 1;
+        this.addLog(
+          state,
+          `Rai, Archmage (Inherited Effect): first Mage action this turn -> +1 enlighten counter on ${ch.name}.`,
+          `Rai, Archmage【繼承效果】：本回合首次使用法師行動牌，在 ${ch.nameZh} 身上放置 1 個 enlighten 指示物！`,
+          playerId
+        );
+      }
+    }
+    // Libero Shredder: "[Level 1+] Whenever you activate a Harmony or Melody card, you may rest CARDNAME. If you do, trigger each of CARDNAME's on enter abilities."
+    if (played.subtypes.includes('HARMONY') || played.subtypes.includes('MELODY')) {
+      const ch = player.field.find((c) => c.instanceId === player.championInstanceId);
+      if ((ch?.level ?? 0) >= 1) {
+        const libero = player.field.find((f) => f.slug === 'libero-shredder' && !f.rested);
+        if (libero && !player.pendingChoice) {
+          this.openChoice(
+            state,
+            playerId,
+            'you-may-clause',
+            'Libero Shredder',
+            '你啟動了 Harmony／Melody 牌！是否橫置 Libero Shredder 並再次觸發其進場異能（摧毀目標費用≤2非進階屬性幻象）？',
+            [
+              { id: 'yes', label: '是，橫置並再次觸發進場異能' },
+              { id: 'no', label: '否，保持甦醒' },
+            ],
+            {
+              clause: 'You may rest CARDNAME. If you do, destroy up to one target non-advanced element phantasia you don\'t control with reserve cost 2 or less.',
+              sourceInstanceId: libero.instanceId,
+              targetIds: [],
+            }
+          );
+        }
+      }
+    }
 
     const stackItem: StackItem = {
       id: uuid(),
@@ -3693,35 +3849,91 @@ export class GameEngine {
       playerId
     );
 
-    // Official On Attack trigger (attacker + wielded weapon)
-    if (attacker.slug === 'seiryuu-azure-dragon') {
-      const champ = player.field.find((c) => c.instanceId === player.championInstanceId);
-      if (champ && /Guo Jia/i.test(champ.name)) {
-        this.openChoice(
-          state,
-          playerId,
-          'seiryuu-azure-dragon-attack',
-          'Seiryuu, Azure Dragon',
-          '【郭嘉加成】【攻擊時】請選擇一項效果：',
-          [
-            { id: 'arcane_blast', label: '生成一張 Arcane Blast 並放逐之（放逐區中可無視屬性需求使用）' },
-            { id: 'empower', label: '獲得 Empower X+2（X 為放逐區 arcane 屬性牌數量）' },
-          ]
-        );
-        return { ok: true };
-      }
-    }
-    const attackMatch = (attacker.effect ?? '').match(/On Attack:\s*([^\n]+)/i);
-    if (attackMatch) {
-      this.resolveTriggerClause(state, attacker, playerId, attackMatch[1], 'On Attack');
-    }
-    if (weapon) {
-      const wAtkMatch = (weapon.effect ?? '').match(/On Attack:\s*([^\n]+)/i);
-      if (wAtkMatch) {
-        this.resolveTriggerClause(state, weapon, playerId, wAtkMatch[1], 'On Attack');
-      }
-    }
+    // Official ALL On Attack triggers (attacker + linked objects + wielded weapon, supporting Seiryuu's Command "trigger all of its on attack abilities twice"!)
+    this.triggerAllOnAttackAbilities(state, attacker, weapon, playerId);
     return { ok: true };
+  }
+
+  static triggerAllOnAttackAbilities(
+    state: GameState,
+    attacker: CardInstance,
+    weapon: CardInstance | undefined,
+    playerId: string
+  ): void {
+    const player = state.players[playerId];
+    if (!player) return;
+    const champ = player.field.find((c) => c.instanceId === player.championInstanceId);
+    const times =
+      attacker.doubleOnAttackUntilTurn === state.turnNumber
+        ? 1 + Math.max(1, attacker.onAttackExtraTriggers ?? 1)
+        : 1;
+
+    if (times > 1) {
+      this.addLog(
+        state,
+        `Seiryuu's Command active: triggering all On Attack abilities of ${attacker.name} ${times} times!`,
+        `Seiryuu's Command 生效中：「${attacker.nameZh}」的全部【攻擊時】異能將觸發 ${times} 次！`,
+        playerId
+      );
+    }
+
+    // 1. Collect all On Attack clauses from attacker itself (excluding Seiryuu's special choice handled below) + any linked objects granting "On Attack: ..."
+    const onAttackClauses: Array<{ source: CardInstance; clause: string }> = [];
+    if (attacker.slug !== 'seiryuu-azure-dragon') {
+      const cleanAttackerEff = (attacker.effect ?? '').replace(/\*\*/g, '').replace(/\*(.*?)\*/g, '$1');
+      for (const m of cleanAttackerEff.matchAll(/On Attack\s*:\s*([^\n]+)/gi)) {
+        onAttackClauses.push({ source: attacker, clause: m[1].trim() });
+      }
+    }
+    for (const linked of player.field) {
+      if (linked.linkedToInstanceId !== attacker.instanceId) continue;
+      const cleanLinkEff = (linked.effect ?? '').replace(/\*\*/g, '').replace(/\*(.*?)\*/g, '$1');
+      for (const m of cleanLinkEff.matchAll(/On Attack\s*:\s*([^"\n]+)/gi)) {
+        onAttackClauses.push({ source: attacker, clause: m[1].trim() });
+      }
+    }
+
+    for (let t = 0; t < times; t++) {
+      for (const entry of onAttackClauses) {
+        this.resolveTriggerClause(
+          state,
+          entry.source,
+          playerId,
+          entry.clause,
+          times > 1 ? `On Attack #${t + 1}/${times}` : 'On Attack'
+        );
+      }
+    }
+
+    // 2. Seiryuu, Azure Dragon [Guo Jia Bonus] On Attack (queues remainingTriggers so user picks BOTH times cleanly!)
+    if (attacker.slug === 'seiryuu-azure-dragon' && champ && /Guo Jia/i.test(champ.name)) {
+      this.openChoice(
+        state,
+        playerId,
+        'seiryuu-azure-dragon-attack',
+        times > 1 ? `Seiryuu, Azure Dragon（第 1 / ${times} 次觸發）` : 'Seiryuu, Azure Dragon',
+        times > 1
+          ? `【Seiryuu's Command 觸發兩次 · 第 1/${times} 次】【郭嘉加成】【攻擊時】請選擇一項效果：`
+          : '【郭嘉加成】【攻擊時】請選擇一項效果：',
+        [
+          { id: 'arcane_blast', label: '生成一張 Arcane Blast 並放逐之（放逐區中可無視屬性需求使用）' },
+          { id: 'empower', label: '獲得 Empower X+2（X 為放逐區 arcane 屬性牌數量）' },
+        ],
+        {
+          remainingTriggers: times - 1,
+          triggerIndex: 1,
+          totalTriggers: times,
+        }
+      );
+    }
+
+    // 3. Wielded weapon On Attack triggers (all matching lines)
+    if (weapon) {
+      const cleanWepEff = (weapon.effect ?? '').replace(/\*\*/g, '').replace(/\*(.*?)\*/g, '$1');
+      for (const m of cleanWepEff.matchAll(/On Attack\s*:\s*([^\n]+)/gi)) {
+        this.resolveTriggerClause(state, weapon, playerId, m[1].trim(), 'On Attack');
+      }
+    }
   }
 
   static activateAbility(
@@ -3731,13 +3943,18 @@ export class GameEngine {
     targetIds: string[] = [],
     handCostIds: string[] = [],
     reservableIds: string[] = [],
-    abilityIndex = 0
+    abilityIndex = 0,
+    lineageCardInstanceId?: string
   ): { ok: boolean; error?: string } {
     if (state.winnerId) return { ok: false, error: 'Game is already finished.' };
     if (state.priorityPlayerId !== playerId) {
       return { ok: false, error: '目前不是你的響應時機 (Opportunity)。' };
     }
     state.revealedCards = null;
+    // Cancel opposing player's auto-pass when an ability is activated so they get full Opportunity (e.g. for Lineage Release!)
+    if (state.autoPassPlayerId && state.autoPassPlayerId !== playerId) {
+      state.autoPassPlayerId = null;
+    }
     const topStack = state.stack[state.stack.length - 1];
     if (topStack?.cardSnapshot && hasKeyword(topStack.cardSnapshot, 'Interdiction')) {
       return { ok: false, error: '堆疊頂端卡牌具有「Interdiction」，所有玩家無法回應！請讓過結算。' };
@@ -3749,8 +3966,20 @@ export class GameEngine {
     const card = player.field[idx];
     const prideCheck = this.checkPrideObeys(player, card);
     if (!prideCheck.ok) return prideCheck;
-    const ability = getActivatedAbility(card, player, state, abilityIndex);
-    if (!ability) return { ok: false, error: '此卡沒有可自動發動的主動能力。' };
+    const allAbilities = getActivatedAbilities(card, player, state);
+    const ability = lineageCardInstanceId
+      ? allAbilities.find(
+          (a) => a.costType === 'LINEAGE_RELEASE' && a.lineageReleaseCard?.instanceId === lineageCardInstanceId
+        ) ?? null
+      : getActivatedAbility(card, player, state, abilityIndex);
+    if (!ability) {
+      return {
+        ok: false,
+        error: lineageCardInstanceId
+          ? '此內層血脈卡目前無法發動血脈解放（例如需堆疊上有符合條件的目標，或未達條件）。'
+          : '此卡沒有可自動發動的主動能力。',
+      };
+    }
     if (ability.slowOnly && (state.activePlayerId !== playerId || state.phase !== 'MAIN' || state.stack.length > 0)) {
       return { ok: false, error: '此異能只能在自己回合的 Main Phase 且堆疊為空時以慢速啟動！' };
     }
@@ -4154,9 +4383,11 @@ export class GameEngine {
             `${attacker.nameZh} 使用攻擊牌「${card.nameZh}」（力量 ${card.power ?? 0}）向 ${chosenTarget.nameZh} 發起攻擊！`,
             item.controllerId
           );
-          const atkMatch = (card.effect ?? '').replace(/\*\*/g, '').match(/On Attack\s*:\s*([^\n]+)/i);
-          if (atkMatch) {
-            this.resolveTriggerClause(state, card, item.controllerId, atkMatch[1], 'On Attack');
+          // Trigger ALL On Attack abilities on the attacking unit (incl. Seiryuu's Command double triggers!) AND on the Attack card itself!
+          this.triggerAllOnAttackAbilities(state, attacker, undefined, item.controllerId);
+          const cleanAcEff = (card.effect ?? '').replace(/\*\*/g, '').replace(/\*(.*?)\*/g, '$1');
+          for (const atkM of cleanAcEff.matchAll(/On Attack\s*:\s*([^\n]+)/gi)) {
+            this.resolveTriggerClause(state, card, item.controllerId, atkM[1].trim(), 'On Attack');
           }
           resolveAutomaticEffect(this.makeEffectContext(state, card, item, item.controllerId));
           this.checkStateBasedActions(state);
@@ -4306,8 +4537,25 @@ export class GameEngine {
             ]
           );
         }
-        // Fabled Ruby Fatestone: "[Guo Jia Bonus] At the beginning of your recollection phase, deal 1 damage to each champion."
         const activeChampRec = active.field.find((c) => c.instanceId === active.championInstanceId);
+        // Official Inherited Effect Recollection Damage (e.g. Blight's Ring, Haunting Demise in Champion's lineage)
+        if (activeChampRec && activeChampRec.lineageCards?.length) {
+          for (const lc of activeChampRec.lineageCards) {
+            const inhRecDmg = (lc.effect ?? '').replace(/\*\*/g, '').match(/Inherited Effect[\s\S]{0,40}beginning of your recollection phase,\s*deal (\d+) unpreventable damage/i);
+            if (inhRecDmg) {
+              const dmg = parseInt(inhRecDmg[1], 10);
+              activeChampRec.damage += dmg;
+              this.addLog(
+                state,
+                `${lc.name} (Inherited Effect): dealt ${dmg} unpreventable damage to ${activeChampRec.name} at Recollection.`,
+                `${lc.nameZh}【繼承效果】：回憶階段對 ${activeChampRec.nameZh} 造成 ${dmg} 點無法防止的傷害！`,
+                active.id
+              );
+              this.checkStateBasedActions(state);
+            }
+          }
+        }
+        // Fabled Ruby Fatestone: "[Guo Jia Bonus] At the beginning of your recollection phase, deal 1 damage to each champion."
         if (activeChampRec && /Guo Jia/i.test(activeChampRec.name)) {
           if (active.field.some((c) => c.slug === 'fabled-ruby-fatestone')) {
             for (const pid of state.playerOrder) {
@@ -4468,11 +4716,36 @@ export class GameEngine {
                 baseAttackerPower = maxBeastPwr;
               }
             }
-            // Official Keyword #41: Ranged N (+N power while Distant)
+            // Official Keyword #41: Ranged N (+N power while Distant, INCLUDING Diana Inherited Effects in Champion lineage!)
             let rangedBonus = 0;
             if (attacker.distant) {
               const rMatch = (attacker.effect ?? '').replace(/\*\*/g, '').replace(/\([^)]*\)/g, ' ').match(/\bRanged (\d+)\b/i);
-              if (rMatch) rangedBonus = parseInt(rMatch[1], 10);
+              if (rMatch) rangedBonus += parseInt(rMatch[1], 10);
+              if (attacker.types.includes('CHAMPION') && attacker.lineageCards && attacker.lineageCards.length > 1) {
+                for (const lc of attacker.lineageCards.slice(0, -1)) {
+                  const irMatch = (lc.effect ?? '').replace(/\*\*/g, '').replace(/\([^)]*\)/g, ' ').match(/Inherited Effect[\s\S]{0,30}\bRanged (\d+)\b/i);
+                  if (irMatch) rangedBonus += parseInt(irMatch[1], 10);
+                }
+              }
+            }
+            // Inherited Effects in combat: Alice, Golden Queen (+1 power on Chessman Command) & Zander, Always Watching (+1 power vs rested defender)
+            let inheritedCombatBonus = 0;
+            const attackerChamp = attackerOwner?.field.find((c) => c.instanceId === attackerOwner.championInstanceId);
+            const champLineage = attackerChamp ? [attackerChamp, ...(attackerChamp.lineageCards ?? [])] : [];
+            if (
+              attackCard &&
+              hasKeyword(attackCard, 'Command') &&
+              (attackCard.subtypes.includes('CHESSMAN') || attacker.subtypes.includes('CHESSMAN')) &&
+              champLineage.some((lc) => lc.slug === 'alice-golden-queen')
+            ) {
+              inheritedCombatBonus += 1;
+            }
+            if (
+              attacker.types.includes('CHAMPION') &&
+              defender.rested &&
+              champLineage.some((lc) => lc.slug === 'zander-always-watching')
+            ) {
+              inheritedCombatBonus += 1;
             }
             // Official Keyword #43: Commanded Will N (+N power when attacking with a Command card)
             let cmdWillBonus = 0;
@@ -4489,7 +4762,8 @@ export class GameEngine {
               attackCardPower +
               rangedBonus +
               cmdWillBonus +
-              linkAtkBonus;
+              linkAtkBonus +
+              inheritedCombatBonus;
             const atkSourceName = attackCard
               ? attackCard.name
               : weapon
@@ -4546,31 +4820,38 @@ export class GameEngine {
                   this.dealDamage(state, tgt.instanceId, atkPower, atkSourceName, true);
                 }
               }
-              const hitMatch = (attacker.effect ?? '').replace(/\*\*/g, '').match(/On Hit:\s*([^\n]+)/i);
-              if (hitMatch) {
-                this.resolveTriggerClause(state, attacker, attacker.controllerId, hitMatch[1], 'On Hit');
-              }
-              if (weapon) {
-                const wHitMatch = (weapon.effect ?? '').replace(/\*\*/g, '').match(/On Hit:\s*([^\n]+)/i);
-                if (wHitMatch) {
-                  this.resolveTriggerClause(state, weapon, weapon.controllerId, wHitMatch[1], 'On Hit');
+              // Official ALL On Hit triggers (supports Shadow's Twin "[Class Bonus] On Hit triggered an additional time"!)
+              const onHitTimes =
+                weapon?.slug === 'shadows-twin' && attackerOwner && matchesClassBonus(attackerOwner, weapon)
+                  ? 2
+                  : 1;
+              for (let ht = 0; ht < onHitTimes; ht++) {
+                const atkClean = (attacker.effect ?? '').replace(/\*\*/g, '').replace(/\*(.*?)\*/g, '$1');
+                for (const hm of atkClean.matchAll(/On Hit\s*:\s*([^\n]+)/gi)) {
+                  this.resolveTriggerClause(state, attacker, attacker.controllerId, hm[1].trim(), onHitTimes > 1 ? `On Hit #${ht + 1}` : 'On Hit');
                 }
-              }
-              if (attackCard) {
-                const acHitMatch = (attackCard.effect ?? '').replace(/\*\*/g, '').match(/On Hit:\s*([^\n]+)/i);
-                if (acHitMatch) {
-                  this.resolveTriggerClause(state, attackCard, attacker.controllerId, acHitMatch[1], 'On Hit');
+                if (weapon) {
+                  const wClean = (weapon.effect ?? '').replace(/\*\*/g, '').replace(/\*(.*?)\*/g, '$1');
+                  for (const wm of wClean.matchAll(/On Hit\s*:\s*([^\n]+)/gi)) {
+                    this.resolveTriggerClause(state, weapon, weapon.controllerId, wm[1].trim(), onHitTimes > 1 ? `On Hit #${ht + 1}` : 'On Hit');
+                  }
+                }
+                if (attackCard) {
+                  const acClean = (attackCard.effect ?? '').replace(/\*\*/g, '').replace(/\*(.*?)\*/g, '$1');
+                  for (const acm of acClean.matchAll(/On Hit\s*:\s*([^\n]+)/gi)) {
+                    this.resolveTriggerClause(state, attackCard, attacker.controllerId, acm[1].trim(), onHitTimes > 1 ? `On Hit #${ht + 1}` : 'On Hit');
+                  }
                 }
               }
               if (combatTargets.some((t) => t.zone === 'graveyard')) {
-                const killMatch = (attacker.effect ?? '').replace(/\*\*/g, '').match(/On Kill:\s*([^\n]+)/i);
-                if (killMatch) {
-                  this.resolveTriggerClause(state, attacker, attacker.controllerId, killMatch[1], 'On Kill');
+                const atkClean = (attacker.effect ?? '').replace(/\*\*/g, '').replace(/\*(.*?)\*/g, '$1');
+                for (const km of atkClean.matchAll(/On (?:Ally )?Kill\s*:\s*([^\n]+)/gi)) {
+                  this.resolveTriggerClause(state, attacker, attacker.controllerId, km[1].trim(), 'On Kill');
                 }
                 if (attackCard) {
-                  const acKillMatch = (attackCard.effect ?? '').replace(/\*\*/g, '').match(/On Kill:\s*([^\n]+)/i);
-                  if (acKillMatch) {
-                    this.resolveTriggerClause(state, attackCard, attacker.controllerId, acKillMatch[1], 'On Kill');
+                  const acClean = (attackCard.effect ?? '').replace(/\*\*/g, '').replace(/\*(.*?)\*/g, '$1');
+                  for (const acKm of acClean.matchAll(/On (?:Ally )?Kill\s*:\s*([^\n]+)/gi)) {
+                    this.resolveTriggerClause(state, attackCard, attacker.controllerId, acKm[1].trim(), 'On Kill');
                   }
                 }
               }
@@ -4641,6 +4922,7 @@ export class GameEngine {
           for (const c of state.players[pid].field) {
             c.powerMod = 0;
             c.preventDamage = 0;
+            c.onAttackExtraTriggers = 0;
             if (c.types.includes('ALLY') && !c.types.includes('CHAMPION')) {
               c.damage = 0;
             }
@@ -4712,8 +4994,26 @@ export class GameEngine {
             );
           }
         }
-        // Diao Chan, Dreaming Wish Inherited Effect: at beginning of end phase, top up glimmer counters to phantasia count
         const activeChampEnd = active.field.find((c) => c.instanceId === active.championInstanceId);
+        // Ciel, Loyal Valet Inherited Effect: at beginning of end phase, may banish a card from graveyard or hand with an omen counter
+        if (
+          activeChampEnd &&
+          (activeChampEnd.slug === 'ciel-loyal-valet' ||
+            (activeChampEnd.lineageCards ?? []).some((lc) => lc.slug === 'ciel-loyal-valet')) &&
+          !active.pendingDeckView &&
+          (active.graveyard.length > 0 || active.hand.length > 0)
+        ) {
+          this.openCardSelect(
+            state,
+            active.id,
+            'ciel-valet-omen',
+            'Ciel, Loyal Valet【繼承效果】（結束階段：可從墓地或手牌選 1 張放逐並放 1 個 omen 指示物）',
+            [...active.graveyard, ...active.hand],
+            0,
+            1
+          );
+        }
+        // Diao Chan, Dreaming Wish Inherited Effect: at beginning of end phase, top up glimmer counters to phantasia count
         if (
           activeChampEnd &&
           (activeChampEnd.slug === 'diao-chan-dreaming-wish' ||

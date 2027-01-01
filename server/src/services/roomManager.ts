@@ -478,7 +478,8 @@ class RoomManager {
           (action.targetIds as string[]) ?? [],
           (action.handCostIds as string[]) ?? [],
           (action.reservableIds as string[]) ?? [],
-          typeof action.abilityIndex === 'number' ? action.abilityIndex : undefined
+          typeof action.abilityIndex === 'number' ? action.abilityIndex : undefined,
+          typeof action.lineageCardInstanceId === 'string' ? action.lineageCardInstanceId : undefined
         );
         break;
       case 'RESOLVE_DECK_VIEW':

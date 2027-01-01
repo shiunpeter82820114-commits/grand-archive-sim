@@ -464,6 +464,19 @@ export function hasEnabledElements(
   ) {
     return { ok: true, missing: [] };
   }
+  // Inherited Effects: Spirit of Chess (non-advanced Chessman) & Spirit of Slime (basic element Slime)
+  const champForEl = player.field.find((c) => c.instanceId === player.championInstanceId);
+  const lineageSlugs = new Set([
+    ...(champForEl ? [champForEl.slug] : []),
+    ...((champForEl?.lineageCards ?? []).map((lc) => lc.slug)),
+  ]);
+  const isAdvancedEl = card.elements.some((el) => ADVANCED_ELEMENTS.has(el.toUpperCase()));
+  if (lineageSlugs.has('spirit-of-chess') && card.subtypes?.includes('CHESSMAN') && !isAdvancedEl) {
+    return { ok: true, missing: [] };
+  }
+  if (lineageSlugs.has('spirit-of-slime') && card.subtypes?.includes('SLIME') && !isAdvancedEl) {
+    return { ok: true, missing: [] };
+  }
   const text = stripMarkdown(card.effect ?? '');
   if (/ignore this card['’]s elemental requirements/i.test(text)) {
     // e.g. Harness Lightning / Seiryuu's Command: if controlling an arcane Shenju ally
@@ -502,6 +515,19 @@ export function calculateEffectiveCost(
   // Official Keyword #28: Aenean Progression (+2 cost per resolved Aenean Progression card this game)
   if (mode === 'PLAY_CARD' && hasKeyword(card, 'Aenean Progression')) {
     cost += 2 * (player.aeneanProgressionCount ?? 0);
+  }
+
+  // Inherited Effect: Mordred, Burnished Avenger ("[Mordred Bonus] As long as Mordred has leveled up this turn, the first attack card you activate this turn costs 2 less to activate.")
+  if (
+    mode === 'PLAY_CARD' &&
+    card.types?.includes('ATTACK') &&
+    player.leveledUpThisTurn &&
+    !(player.playedTypesThisTurn ?? []).includes('ATTACK') &&
+    champ &&
+    /Mordred/i.test(champ.name) &&
+    (champ.slug === 'mordred-burnished-avenger' || (champ.lineageCards ?? []).some((lc) => lc.slug === 'mordred-burnished-avenger'))
+  ) {
+    cost -= 2;
   }
 
   for (const rawLine of text.split(/\n+/)) {
@@ -789,6 +815,31 @@ export function getActivatedAbilities(
       if (lrMatch) {
         const lrEffect = lrMatch[1].trim();
         const needsStack = /\bnegate\b/i.test(lrEffect);
+        // Official restriction on Ciel, Omenbringer: "Activate this ability only if you have six or more omens."
+        if (inner.slug === 'ciel-omenbringer' && player) {
+          const omenCnt = player.banishment.filter((b) => (b.counters?.['omen'] ?? 0) > 0).length;
+          if (omenCnt < 6) continue;
+        }
+        // Official targeting check for Guo Jia, Blessed Scion: only active when stack has an activation/trigger targeting a Fatestone or Fatebound you control (if state & player provided)
+        if (inner.slug === 'guo-jia-blessed-scion' && state && player) {
+          if (state.stack.length === 0) continue;
+          const fateIds = new Set(
+            player.field
+              .filter(
+                (u) =>
+                  u.subtypes.includes('FATESTONE') ||
+                  u.subtypes.includes('FATEBOUND') ||
+                  /fatestone|fatebound/i.test(u.name)
+              )
+              .map((u) => u.instanceId)
+          );
+          const hasMatchingTarget = state.stack.some(
+            (it) =>
+              it.targetIds.some((t) => fateIds.has(t)) ||
+              (fateIds.size > 0 && it.controllerId !== player.id && it.targetIds.length === 0 && /\b(fatestone|fatebound|all non-champion|all items|all allies|destroy all)\b/i.test(it.cardSnapshot?.effect ?? ''))
+          );
+          if (!hasMatchingTarget) continue;
+        }
         if (!needsStack || !state || state.stack.length > 0) {
           results.push({
             costType: 'LINEAGE_RELEASE',
@@ -798,7 +849,7 @@ export function getActivatedAbilities(
             lineageReleaseCard: inner,
             abilityIndex: results.length,
             label: `Lineage Release (${inner.name}): ${lrEffect}`,
-            labelZh: `血脈解放（放逐 ${inner.nameZh || inner.name}）`,
+            labelZh: `血脈解放：${inner.nameZh || inner.name}`,
             effectClause: `LINEAGE_RELEASE::${inner.slug}::${lrEffect}`,
           });
         }
@@ -2417,6 +2468,86 @@ const CUSTOM_EFFECTS: Record<string, EffectHandler> = {
         'Ignis Deus：直接從物質牌組實體化 Lv.1 勇者！',
         controllerId
       );
+    }
+  },
+  'seiryuus-command': ({ state, controllerId, stackItem, addLog }) => {
+    const player = state.players[controllerId];
+    if (!player) return;
+    const targetId = stackItem.targetIds[0];
+    const target =
+      (targetId
+        ? state.playerOrder.flatMap((pid) => state.players[pid].field).find((u) => u.instanceId === targetId)
+        : undefined) ??
+      player.field.find((u) => u.types.includes('ALLY') && u.subtypes.includes('BEAST'));
+    if (!target) {
+      addLog(
+        "Seiryuu's Command resolved (no Beast target on field).",
+        "Seiryuu's Command 結算（場上沒有符合條件的 Beast 目標）。",
+        controllerId
+      );
+      return;
+    }
+    target.doubleOnAttackUntilTurn = state.turnNumber;
+    target.onAttackExtraTriggers = (target.onAttackExtraTriggers ?? 0) + 1;
+    const totalTriggers = 1 + target.onAttackExtraTriggers;
+    addLog(
+      `Seiryuu's Command: until end of turn, whenever ${target.name} attacks, trigger all of its On Attack abilities ${totalTriggers} times!`,
+      `Seiryuu's Command：直到本回合結束，每當「${target.nameZh}」攻擊時，觸發其全部【攻擊時】異能 ${totalTriggers} 次！`,
+      controllerId
+    );
+  },
+  'deflecting-advantage': ({ state, controllerId, stackItem, addPreventDamage, addLog }) => {
+    const player = state.players[controllerId];
+    if (!player) return;
+    const champ = player.field.find((c) => c.instanceId === player.championInstanceId);
+    const preventAmt = champ ? Math.floor((champ.damage ?? 0) / 3) : 0;
+    const tid = stackItem.targetIds[0] ?? player.championInstanceId;
+    if (tid && preventAmt > 0) {
+      addPreventDamage(tid, preventAmt);
+    }
+    if (champ && /Jin/i.test(champ.name)) {
+      const polearm = player.field.find(
+        (u) => u.types.includes('WEAPON') && (u.subtypes.includes('POLEARM') || /polearm|spear|halberd|huaji|lance/i.test(u.name))
+      );
+      if (polearm) {
+        polearm.counters['durability'] = (polearm.counters['durability'] ?? polearm.durability ?? 0) + 1;
+        const cleanEff = stripMarkdown(polearm.effect ?? '');
+        for (const m of cleanEff.matchAll(/On Enter\s*:\s*([^\n]+)/gi)) {
+          const fakeCtx: EffectContext = {
+            state,
+            source: polearm,
+            stackItem: { ...stackItem, sourceInstanceId: polearm.instanceId, slug: polearm.slug, name: polearm.name, nameZh: polearm.nameZh },
+            controllerId,
+            drawCards: () => {},
+            drawIntoMemory: () => {},
+            dealDamage: () => {},
+            buffUnit: () => {},
+            healUnit: () => {},
+            addPreventDamage,
+            grantMaterialize: () => {},
+            openDeckView: () => {},
+            openCardSelect: () => {},
+            openChoice: () => {},
+            openNameCard: () => {},
+            revealCards: () => {},
+            onNegated: () => {},
+            onObjectEntered: () => {},
+            banishFromMemory: () => [],
+            levelUpChampion: () => false,
+            delevelChampion: () => false,
+            transformCard: () => false,
+            restUnit: () => {},
+            destroyOrBanish: () => {},
+            addLog,
+          };
+          resolveEffectClause(m[1], fakeCtx);
+        }
+        addLog(
+          `Deflecting Advantage (Jin Bonus): re-triggered On Enter of ${polearm.name} and added 1 durability counter!`,
+          `Deflecting Advantage（Jin 加成）：重新觸發 ${polearm.nameZh} 的所有進場異能並放置 1 個耐久度指示物！`,
+          controllerId
+        );
+      }
     }
   },
 };
@@ -4059,7 +4190,9 @@ export function getTargetRequirement(
     };
   }
   const optional = /up to one target|you may/i.test(fieldTargetText);
-  const subAllyMatch = fieldTargetText.match(/target\s+(?!opposing\b|attacking\b)(\w+)\s+ally\b/i);
+  const subAllyMatch =
+    fieldTargetText.match(/target\s+(?!opposing\b|attacking\b)(\w+)\s+ally\b/i) ??
+    fieldTargetText.match(/\btarget\s+(Beast|Shenju|Fatebound|Chessman|Horse|Animal|Human|Automaton|Slime)\b/i);
   const requiredSubtype = subAllyMatch ? subAllyMatch[1].toUpperCase() : undefined;
 
   const allyItemWeapon = /target\s+ally,\s*item,\s*or\s*weapon/i.test(fieldTargetText);
@@ -4073,7 +4206,7 @@ export function getTargetRequirement(
   const allyOnly =
     !allyItemWeapon &&
     !itemOrWeapon &&
-    /\btarget\s+(?:\w+\s+)?ally\b/i.test(fieldTargetText) &&
+    (/\btarget\s+(?:\w+\s+)?ally\b/i.test(fieldTargetText) || Boolean(requiredSubtype)) &&
     !/champion or ally/i.test(fieldTargetText);
   const championOnly =
     /\btarget\s+champion\b/i.test(fieldTargetText) && !/champion or ally/i.test(fieldTargetText);
@@ -4239,6 +4372,49 @@ export function resolveAutomaticEffect(ctx: EffectContext): boolean {
       if (innerSlug === 'diana-keen-huntress') {
         ctx.grantMaterialize(ctx.controllerId, 1);
         ctx.addLog('Diana, Keen Huntress (Lineage Release): materialize a Gun card from your material deck.', 'Diana, Keen Huntress【血脈解放】：可從物質牌組物質化 1 張 Gun 牌！', ctx.controllerId);
+        return true;
+      }
+      if (innerSlug === 'alice-distorted-queen') {
+        const champ = player?.field.find((c) => c.instanceId === player.championInstanceId);
+        const x = champ ? Math.max(champ.lineageCards?.length ?? 0, champ.lineage?.length ?? 0) : 0;
+        const healAmt = 2 + x;
+        if (champ) ctx.healUnit(champ.instanceId, healAmt);
+        ctx.addLog(
+          `Alice, Distorted Queen (Lineage Release): Recover 2+${x} = ${healAmt}!`,
+          `Alice, Distorted Queen【血脈解放】：依血脈張數（${x}）回復 ${healAmt} 點生命！`,
+          ctx.controllerId
+        );
+        return true;
+      }
+      if (innerSlug === 'alice-golden-queen') {
+        let count = 0;
+        for (const u of player?.field ?? []) {
+          if (u.types.includes('ALLY') && !u.rested && (u.subtypes.includes('CHESSMAN') || /chess|pawn|rook|knight|bishop|queen/i.test(u.name))) {
+            ctx.addPreventDamage(u.instanceId, 3);
+            count++;
+          }
+        }
+        ctx.addLog(
+          `Alice, Golden Queen (Lineage Release): prevented next 3 damage to ${count} awake Chessman ally(ies).`,
+          `Alice, Golden Queen【血脈解放】：使場上 ${count} 名清醒的 Chessman 盟友本回合防止接下來 3 點傷害！`,
+          ctx.controllerId
+        );
+        return true;
+      }
+      if (innerSlug === 'ciel-omenbringer' && player) {
+        const omens = player.banishment.filter((b) => (b.counters?.['omen'] ?? 0) > 0);
+        if (omens.length > 0) {
+          ctx.openCardSelect(
+            ctx.controllerId,
+            'ciel-omen-activate',
+            'Ciel, Omenbringer【血脈解放】（選擇 1 張 Omen 立即啟動）',
+            omens,
+            0,
+            1
+          );
+        } else {
+          ctx.addLog('Ciel, Omenbringer (Lineage Release): no omens to activate.', 'Ciel, Omenbringer【血脈解放】：目前沒有可啟動的 Omen 牌。', ctx.controllerId);
+        }
         return true;
       }
       resolveEffectClause(lrEffect || '', ctx);

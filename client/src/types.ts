@@ -113,6 +113,8 @@ export interface CardInstance {
   grantedStealthUntilTurn?: number;
   grantedTauntUntilTurn?: number;
   grantedImmortalityUntilTurn?: number;
+  doubleOnAttackUntilTurn?: number;
+  onAttackExtraTriggers?: number;
   distant?: boolean;
   fostered?: boolean;
   preserved?: boolean;
