@@ -1356,6 +1356,13 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
                     對手回合中
                   </span>
                 )}
+                {gameState.botThought && opp.id.startsWith('bot-') && (
+                  <span className="inline-flex items-center gap-1 rounded-full border border-sky-400/40 bg-sky-950/70 px-2.5 py-0.5 text-[10px] font-medium text-sky-200 shadow">
+                    <Bot className="h-3 w-3 text-sky-300" />
+                    <span className="font-bold text-sky-300">[{gameState.botThought.strategy}]</span>
+                    <span>{gameState.botThought.textZh}</span>
+                  </span>
+                )}
               </span>
               <div className="flex flex-wrap items-center gap-2">
                 {!isSpectator && (

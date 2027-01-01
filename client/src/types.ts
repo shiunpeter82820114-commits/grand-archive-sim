@@ -111,10 +111,16 @@ export interface CardInstance {
   grantedReservable?: boolean;
   grantedSpellshroudUntilTurn?: number;
   grantedStealthUntilTurn?: number;
+  grantedTauntUntilTurn?: number;
+  grantedImmortalityUntilTurn?: number;
   distant?: boolean;
   fostered?: boolean;
   preserved?: boolean;
   prepared?: boolean;
+  linkedToInstanceId?: string;
+  wasBrewed?: boolean;
+  onChargeTriggered?: boolean;
+  cascadeCount?: number;
   damage: number;
   preventDamage?: number;
   powerMod: number;
@@ -144,6 +150,7 @@ export interface CombatState {
   targetInstanceId: string;
   weaponInstanceId?: string;
   interceptorInstanceId?: string;
+  extraDefenderIds?: string[];
   resolved: boolean;
 }
 
@@ -232,6 +239,12 @@ export interface GameState {
     affectedPlayerId?: string;
     sourceName: string;
   }>;
+  botThought?: {
+    id: string;
+    strategy: string;
+    textZh: string;
+    timestamp: string;
+  } | null;
   logs: GameLogEntry[];
 }
 

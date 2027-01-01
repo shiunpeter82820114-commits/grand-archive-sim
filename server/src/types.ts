@@ -113,11 +113,17 @@ export interface CardInstance {
   grantedReservable?: boolean;
   grantedSpellshroudUntilTurn?: number;
   grantedStealthUntilTurn?: number;
+  grantedTauntUntilTurn?: number;
+  grantedImmortalityUntilTurn?: number;
   distant?: boolean;
   fostered?: boolean;
   damagedSinceLastTurn?: boolean;
   preserved?: boolean;
   prepared?: boolean;
+  linkedToInstanceId?: string;
+  wasBrewed?: boolean;
+  onChargeTriggered?: boolean;
+  cascadeCount?: number;
   damage: number;
   preventDamage: number;
   powerMod: number;
@@ -152,6 +158,7 @@ export interface CombatState {
   attackCardInstanceId?: string;
   attackCard?: CardInstance;
   isCleave?: boolean;
+  extraDefenderIds?: string[];
   criticalValue?: number;
   resolved: boolean;
 }
@@ -174,6 +181,10 @@ export interface PlayerState {
   materializeCountThisTurn: number;
   pendingMaterialize: number;
   aeneanProgressionCount?: number;
+  playedTypesThisTurn?: string[];
+  leveledUpThisTurn?: boolean;
+  cannotRecoverUntilTurn?: number;
+  agilityThisTurn?: number;
   pendingDeckView?: {
     id: string;
     sourceName: string;
@@ -183,6 +194,8 @@ export interface PlayerState {
     maxSelect?: number;
     minSelect?: number;
     slug?: string;
+    starcallingEligibleIds?: string[];
+    aethercallingEligibleIds?: string[];
     payload?: Record<string, unknown>;
   } | null;
   pendingChoice?: {
@@ -250,6 +263,13 @@ export interface GameState {
     cardName: string;
     playerId: string;
   }>;
+  negatedThisTurn?: boolean;
+  botThought?: {
+    id: string;
+    strategy: string;
+    textZh: string;
+    timestamp: string;
+  } | null;
   logs: GameLogEntry[];
 }
 
