@@ -261,9 +261,15 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
     }
   }, [pendingDeckViewId, playerId]);
 
+  const [choiceLockId, setChoiceLockId] = useState<string | null>(null);
   useEffect(() => {
     if (pendingChoiceId || pendingNameCardId) {
       setPeekingBoard(false);
+    }
+    if (pendingChoiceId) {
+      setChoiceLockId(pendingChoiceId);
+      const t = setTimeout(() => setChoiceLockId((cur) => (cur === pendingChoiceId ? null : cur)), 220);
+      return () => clearTimeout(t);
     }
   }, [pendingChoiceId, pendingNameCardId]);
 
@@ -2740,10 +2746,13 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
         </div>
       )}
 
-      {/* Interactive Choice Modal (Guo Jia Blessed Scion / Heaven's Favored, Dungeon Guide, You May, etc.) */}
+      {/* Interactive Choice Modal (Guo Jia Blessed Scion / Heaven's Favored, Dungeon Guide, Seiryuu x2, You May, etc.) */}
       {me?.pendingChoice && !peekingBoard && (
-        <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/80 p-4">
-          <div className="w-full max-w-md space-y-4 rounded-2xl border border-[#4fd1c2]/60 bg-[#111b38] p-5 shadow-2xl">
+        <div
+          key={me.pendingChoice.id}
+          className="fixed inset-0 z-40 flex items-center justify-center bg-black/80 p-4"
+        >
+          <div className="w-full max-w-md space-y-4 rounded-2xl border-2 border-[#4fd1c2]/80 bg-[#111b38] p-5 shadow-2xl">
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-base font-bold text-[#4fd1c2]">{me.pendingChoice.sourceName}</h3>
               <button
@@ -2754,13 +2763,19 @@ export const Battlefield: React.FC<BattlefieldProps> = ({
                 查看戰場
               </button>
             </div>
+            {/第\s*\d+\s*\/\s*\d+\s*次/.test(me.pendingChoice.sourceName + me.pendingChoice.prompt) && (
+              <div className="rounded-lg border border-amber-400/70 bg-amber-500/20 px-3 py-1.5 text-xs font-extrabold text-amber-200">
+                ⚡ 多重觸發進行中（{me.pendingChoice.sourceName}）— 選完本次後將自動進入下一次觸發！
+              </div>
+            )}
             <p className="whitespace-pre-wrap text-sm text-slate-100">{me.pendingChoice.prompt}</p>
             <div className="flex flex-col gap-2">
               {me.pendingChoice.options.map((opt) => (
                 <button
                   key={opt.id}
+                  disabled={choiceLockId === me.pendingChoice!.id}
                   onClick={() => sendAction({ type: 'RESOLVE_CHOICE', optionId: opt.id })}
-                  className="rounded-xl border border-[#2f9c8f]/50 bg-[#2f9c8f]/20 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-[#2f9c8f]"
+                  className="rounded-xl border border-[#2f9c8f]/50 bg-[#2f9c8f]/20 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-[#2f9c8f] disabled:opacity-60"
                 >
                   {opt.label}
                 </button>

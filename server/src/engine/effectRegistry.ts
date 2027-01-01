@@ -3758,13 +3758,16 @@ export function resolveEffectClause(rawClause: string, ctx: EffectContext, skipY
     if (ctx.delevelChampion(controllerId)) resolvedAny = true;
   }
 
-  // 8. Gains/gets +X life / Recover X
+  // 8. Gains/gets +X life / Recover X (Official CR: Recover ALWAYS removes damage from YOUR champion, NEVER stackItem.targetIds[0]!)
   const lifeMatch = clause.match(/(?:(?:gains?|gets?) \+(\d+) life|recover (\d+))/i);
   if (lifeMatch && !bothMatch) {
     const amt = parseInt(lifeMatch[1] || lifeMatch[2], 10);
-    const targetId = stackItem.targetIds[0] ?? state.players[controllerId]?.championInstanceId;
+    const isBuffLife = /(?:gains?|gets?) \+/i.test(lifeMatch[0]);
+    const targetId = isBuffLife
+      ? (stackItem.targetIds[0] ?? state.players[controllerId]?.championInstanceId)
+      : state.players[controllerId]?.championInstanceId;
     if (targetId && amt > 0) {
-      if (/(?:gains?|gets?) \+/i.test(lifeMatch[0])) {
+      if (isBuffLife) {
         ctx.buffUnit(targetId, 0, amt);
       } else {
         ctx.healUnit(targetId, amt);

@@ -568,6 +568,13 @@ class RoomManager {
     if (!state || state.winnerId || depth > 25) return;
     const botSeat = room.seats.find((s) => s.isBot);
     if (!botSeat) return;
+    // CRITICAL: Pause Bot completely while ANY human player has an open pendingChoice / pendingDeckView / pendingNameCard (e.g. Seiryuu's Command double On Attack choices!)
+    const humanHasPending = state.playerOrder.some((pid) => {
+      if (pid === botSeat.playerId) return false;
+      const hp = state.players[pid];
+      return Boolean(hp?.pendingChoice || hp?.pendingDeckView || hp?.pendingNameCard);
+    });
+    if (humanHasPending) return;
     const botState = state.players[botSeat.playerId];
     const hasPendingPrompt = Boolean(
       botState?.pendingChoice || botState?.pendingDeckView || botState?.pendingNameCard
@@ -576,6 +583,12 @@ class RoomManager {
 
     setTimeout(() => {
       if (!room.gameState || room.gameState.winnerId) return;
+      const stillHumanPending = room.gameState.playerOrder.some((pid) => {
+        if (pid === botSeat.playerId) return false;
+        const hp = room.gameState!.players[pid];
+        return Boolean(hp?.pendingChoice || hp?.pendingDeckView || hp?.pendingNameCard);
+      });
+      if (stillHumanPending) return;
       const bs = room.gameState.players[botSeat.playerId];
       const stillPending = Boolean(bs?.pendingChoice || bs?.pendingDeckView || bs?.pendingNameCard);
       if (room.gameState.priorityPlayerId !== botSeat.playerId && !stillPending) return;

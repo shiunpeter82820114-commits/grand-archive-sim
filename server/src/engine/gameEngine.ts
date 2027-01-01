@@ -14,6 +14,7 @@ import type {
 } from '../types.js';
 import {
   calculateEffectiveCost,
+  checkLineBonusConditions,
   getActivatedAbilities,
   getActivatedAbility,
   getBrewRequirements,
@@ -426,7 +427,7 @@ export class GameEngine {
   ): void {
     const player = state.players[playerId];
     if (!player) return;
-    player.pendingChoice = {
+    const choiceObj = {
       id: uuid(),
       slug,
       sourceName,
@@ -434,6 +435,13 @@ export class GameEngine {
       options,
       payload,
     };
+    // Queue multiple sequential choices (e.g. Seiryuu's Command triggering On Attack twice on Firebird Trailblazer / Red Hare / Seiryuu + linked effects) so later triggers NEVER overwrite earlier ones!
+    if (player.pendingChoice) {
+      if (!player.pendingChoiceQueue) player.pendingChoiceQueue = [];
+      player.pendingChoiceQueue.push(choiceObj);
+    } else {
+      player.pendingChoice = choiceObj;
+    }
   }
 
   static openNameCard(
@@ -1005,6 +1013,19 @@ export class GameEngine {
   }
 
   static resolveChoice(
+    state: GameState,
+    playerId: string,
+    optionId: string
+  ): { ok: boolean; error?: string } {
+    const res = this.resolveChoiceInner(state, playerId, optionId);
+    const player = state.players[playerId];
+    if (res.ok && player && !player.pendingChoice && player.pendingChoiceQueue && player.pendingChoiceQueue.length > 0) {
+      player.pendingChoice = player.pendingChoiceQueue.shift()!;
+    }
+    return res;
+  }
+
+  private static resolveChoiceInner(
     state: GameState,
     playerId: string,
     optionId: string
@@ -2798,7 +2819,8 @@ export class GameEngine {
     source: CardInstance,
     controllerId: string,
     clause: string,
-    label: string
+    label: string,
+    targetIds: string[] = []
   ): void {
     const dummyItem: StackItem = {
       id: uuid(),
@@ -2808,7 +2830,7 @@ export class GameEngine {
       nameZh: `${source.nameZh}（${label}）`,
       controllerId,
       kind: 'TRIGGER',
-      targetIds: [],
+      targetIds,
       description: `${source.name} triggers ${label}`,
       descriptionZh: `${source.nameZh} 觸發 ${label}`,
     };
@@ -3850,7 +3872,7 @@ export class GameEngine {
     );
 
     // Official ALL On Attack triggers (attacker + linked objects + wielded weapon, supporting Seiryuu's Command "trigger all of its on attack abilities twice"!)
-    this.triggerAllOnAttackAbilities(state, attacker, weapon, playerId);
+    this.triggerAllOnAttackAbilities(state, attacker, weapon, playerId, targetInstanceId);
     return { ok: true };
   }
 
@@ -3858,7 +3880,8 @@ export class GameEngine {
     state: GameState,
     attacker: CardInstance,
     weapon: CardInstance | undefined,
-    playerId: string
+    playerId: string,
+    attackTargetId?: string
   ): void {
     const player = state.players[playerId];
     if (!player) return;
@@ -3877,12 +3900,18 @@ export class GameEngine {
       );
     }
 
-    // 1. Collect all On Attack clauses from attacker itself (excluding Seiryuu's special choice handled below) + any linked objects granting "On Attack: ..."
+    // 1. Collect ALL On Attack clauses from attacker itself (excluding Seiryuu's special choice handled below) + any linked objects granting "On Attack: ..."
     const onAttackClauses: Array<{ source: CardInstance; clause: string }> = [];
     if (attacker.slug !== 'seiryuu-azure-dragon') {
       const cleanAttackerEff = (attacker.effect ?? '').replace(/\*\*/g, '').replace(/\*(.*?)\*/g, '$1');
-      for (const m of cleanAttackerEff.matchAll(/On Attack\s*:\s*([^\n]+)/gi)) {
-        onAttackClauses.push({ source: attacker, clause: m[1].trim() });
+      for (const rawLine of cleanAttackerEff.split(/\n+/)) {
+        const l = rawLine.trim();
+        if (!/On Attack\s*:/i.test(l)) continue;
+        const bonus = checkLineBonusConditions(player, attacker, l);
+        if (!bonus.ok) continue;
+        for (const m of bonus.strippedLine.matchAll(/On Attack\s*:\s*([^"\n]+)/gi)) {
+          onAttackClauses.push({ source: attacker, clause: m[1].trim() });
+        }
       }
     }
     for (const linked of player.field) {
@@ -3893,14 +3922,37 @@ export class GameEngine {
       }
     }
 
+    const defaultTargetIds = attackTargetId ? [attackTargetId] : [];
     for (let t = 0; t < times; t++) {
       for (const entry of onAttackClauses) {
+        // Kraal, Stonescale Tyrant: "Reveal the top two cards of your deck and put them into your material deck preserved."
+        if (/reveal the top two cards of your deck and put them into your material deck preserved/i.test(entry.clause)) {
+          const moved: CardInstance[] = [];
+          for (let k = 0; k < 2 && player.mainDeck.length > 0; k++) {
+            const top = player.mainDeck.shift()!;
+            top.zone = 'materialDeck';
+            top.preserved = true;
+            player.materialDeck.push(top);
+            moved.push(top);
+          }
+          if (moved.length > 0) {
+            this.revealCardsToAll(
+              state,
+              playerId,
+              `${attacker.nameZh}${times > 1 ? `（第 ${t + 1}/${times} 次）` : ''}`,
+              moved,
+              `展示牌庫頂 ${moved.length} 張牌並以保存（Preserved）狀態放入物質牌組！`
+            );
+          }
+          continue;
+        }
         this.resolveTriggerClause(
           state,
           entry.source,
           playerId,
           entry.clause,
-          times > 1 ? `On Attack #${t + 1}/${times}` : 'On Attack'
+          times > 1 ? `On Attack #${t + 1}/${times}` : 'On Attack',
+          defaultTargetIds
         );
       }
     }
@@ -3931,7 +3983,7 @@ export class GameEngine {
     if (weapon) {
       const cleanWepEff = (weapon.effect ?? '').replace(/\*\*/g, '').replace(/\*(.*?)\*/g, '$1');
       for (const m of cleanWepEff.matchAll(/On Attack\s*:\s*([^\n]+)/gi)) {
-        this.resolveTriggerClause(state, weapon, playerId, m[1].trim(), 'On Attack');
+        this.resolveTriggerClause(state, weapon, playerId, m[1].trim(), 'On Attack', defaultTargetIds);
       }
     }
   }
@@ -4213,9 +4265,18 @@ export class GameEngine {
     if (state.priorityPlayerId !== playerId) {
       return { ok: false, error: 'Not your priority.' };
     }
-    const curPlayer = state.players[playerId];
-    if (curPlayer?.pendingChoice || curPlayer?.pendingDeckView || curPlayer?.pendingNameCard) {
-      return { ok: false, error: '請先完成目前的選擇視窗，再繼續讓過！' };
+    // Official CR: Neither player can pass priority while ANY pending trigger choice / deck view / name-card modal is unresolved!
+    const blockingPlayer = state.playerOrder
+      .map((pid) => state.players[pid])
+      .find((p) => p && (p.pendingChoice || p.pendingDeckView || p.pendingNameCard));
+    if (blockingPlayer) {
+      return {
+        ok: false,
+        error:
+          blockingPlayer.id === playerId
+            ? '請先完成目前的選擇視窗，再繼續讓過！'
+            : `等待 ${blockingPlayer.name} 完成觸發效果選擇...`,
+      };
     }
 
     state.consecutivePasses += 1;
@@ -4384,7 +4445,7 @@ export class GameEngine {
             item.controllerId
           );
           // Trigger ALL On Attack abilities on the attacking unit (incl. Seiryuu's Command double triggers!) AND on the Attack card itself!
-          this.triggerAllOnAttackAbilities(state, attacker, undefined, item.controllerId);
+          this.triggerAllOnAttackAbilities(state, attacker, undefined, item.controllerId, chosenTarget.instanceId);
           const cleanAcEff = (card.effect ?? '').replace(/\*\*/g, '').replace(/\*(.*?)\*/g, '$1');
           for (const atkM of cleanAcEff.matchAll(/On Attack\s*:\s*([^\n]+)/gi)) {
             this.resolveTriggerClause(state, card, item.controllerId, atkM[1].trim(), 'On Attack');
@@ -4923,6 +4984,7 @@ export class GameEngine {
             c.powerMod = 0;
             c.preventDamage = 0;
             c.onAttackExtraTriggers = 0;
+            c.doubleOnAttackUntilTurn = undefined;
             if (c.types.includes('ALLY') && !c.types.includes('CHAMPION')) {
               c.damage = 0;
             }

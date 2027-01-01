@@ -208,6 +208,14 @@ export interface PlayerState {
     options: Array<{ id: string; label: string }>;
     payload?: Record<string, unknown>;
   } | null;
+  pendingChoiceQueue?: Array<{
+    id: string;
+    slug: string;
+    sourceName: string;
+    prompt: string;
+    options: Array<{ id: string; label: string }>;
+    payload?: Record<string, unknown>;
+  }>;
   pendingNameCard?: {
     id: string;
     slug: string;
